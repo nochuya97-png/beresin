@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -17,6 +18,7 @@ import {
   Utensils,
   Wallet,
 } from 'lucide-react';
+import { ReceiptImportPayload, ReceiptOcrImporter } from './ReceiptOcrImporter';
 import {
   BillItem,
   BillSplitMode,
@@ -164,6 +166,7 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
   const [copied, setCopied] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showReceiptOcr, setShowReceiptOcr] = useState(false);
 
   useEffect(() => {
     saveStorage(STORAGE_CURRENT_KEY, bill);
@@ -707,6 +710,38 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
     setHistory((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const handleImportReceipt = (payload: ReceiptImportPayload, mode: 'append' | 'replace') => {
+    setBill((prev) => {
+      const allIds = prev.participants.map((p) => p.id);
+      const importedItems: BillItem[] = payload.items.map((it) => ({
+        id: createId('item'),
+        name: it.name,
+        unitPrice: it.unitPrice,
+        qty: it.qty,
+        assignedTo: allIds,
+      }));
+      const existingMeaningful = prev.items.filter(
+        (it) => it.name.trim() !== '' || it.unitPrice > 0
+      );
+      return {
+        ...prev,
+        splitMode: 'detailed',
+        items: mode === 'replace' ? importedItems : [...existingMeaningful, ...importedItems],
+        ...(payload.detectedTaxPct !== undefined ? { taxPercent: payload.detectedTaxPct } : {}),
+        ...(payload.detectedServicePct !== undefined
+          ? { servicePercent: payload.detectedServicePct }
+          : {}),
+        ...(payload.detectedDeliveryRp !== undefined
+          ? { deliveryFee: payload.detectedDeliveryRp }
+          : {}),
+        ...(payload.detectedDiscountRp !== undefined
+          ? { discountMode: 'fixed' as DiscountMode, discountValue: payload.detectedDiscountRp }
+          : {}),
+      };
+    });
+    setShowReceiptOcr(false);
+  };
+
   const paidRatioPercent =
     calculation.grandTotalRounded > 0
       ? Math.min(100, Math.round((calculation.paidTotal / calculation.grandTotalRounded) * 100))
@@ -727,6 +762,18 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowReceiptOcr((v) => !v)}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                showReceiptOcr
+                  ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100'
+                  : 'border-white/20 bg-white/15 text-white hover:bg-white/20'
+              }`}
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span>Foto Struk → Split Bill</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowHistory((v) => !v)}
@@ -765,6 +812,13 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
           </div>
         </div>
       </section>
+
+      {showReceiptOcr && (
+        <ReceiptOcrImporter
+          onImport={handleImportReceipt}
+          onClose={() => setShowReceiptOcr(false)}
+        />
+      )}
 
       {/* Saved History Drawer Panel */}
       {showHistory && (
@@ -1124,14 +1178,27 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
                     </p>
                   </div>
                 </div>
-              <button
-                type="button"
-                onClick={addItem}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors shadow-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Tambah Menu</span>
-              </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowReceiptOcr(true);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    <span>Scan Foto Struk</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addItem}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors shadow-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Tambah Menu</span>
+                  </button>
+                </div>
             </div>
 
             {bill.items.length === 0 ? (

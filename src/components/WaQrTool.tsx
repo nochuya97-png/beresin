@@ -9,15 +9,17 @@ import {
   MessageCircle,
   QrCode,
   RefreshCw,
+  ScanLine,
   UserSquare2,
   Wifi,
 } from 'lucide-react';
+import { QrImageReaderPanel } from './QrImageReaderPanel';
 
 interface WaQrToolProps {
   onRegisterPrimaryAction: (action: { label: string; onClick: () => void } | null) => void;
 }
 
-type SubTab = 'wa' | 'qr';
+type SubTab = 'wa' | 'qr' | 'scan-qr';
 type WaPresetId = 'jualan' | 'bayar' | 'hrd' | 'kustom';
 type QrMode = 'url' | 'wifi' | 'vcard' | 'text' | 'wa';
 type WifiAuth = 'WPA' | 'WEP' | 'nopass';
@@ -308,6 +310,7 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
   };
 
   useEffect(() => {
+    if (subTab === 'scan-qr') return;
     if (subTab === 'wa') {
       onRegisterPrimaryAction({
         label: waCopied ? 'Link WA Tersalin' : 'Salin Link wa.me',
@@ -345,11 +348,11 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
               Generator Link WA & QR Code
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
-              Buat tautan wa.me lengkap dengan template pesan otomatis serta QR Code statis untuk tautan, teks, maupun Wi-Fi rumah/kafe.
+              Buat tautan wa.me lengkap dengan template pesan, QR Code statis untuk tautan/Wi-Fi/kontak, serta baca isi QR dari screenshot galeri HP.
             </p>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-900/90 p-1.5 border border-slate-700/80 self-start">
+          <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-900/90 p-1.5 border border-slate-700/80 self-start">
             <button
               type="button"
               onClick={() => setSubTab('wa')}
@@ -372,13 +375,27 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
               }`}
             >
               <QrCode className="h-4 w-4" />
-              QR Code Statis
+              Buat QR Code
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('scan-qr')}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                subTab === 'scan-qr'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <ScanLine className="h-4 w-4" />
+              Baca QR Gambar
             </button>
           </div>
         </div>
       </div>
 
-      {subTab === 'wa' ? (
+      {subTab === 'scan-qr' ? (
+        <QrImageReaderPanel onRegisterPrimaryAction={onRegisterPrimaryAction} />
+      ) : subTab === 'wa' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Builder */}
           <div className="lg:col-span-7 space-y-5">
