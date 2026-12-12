@@ -1,22 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Briefcase,
+  Check,
   CheckCircle2,
   CircleAlert,
+  Clock,
+  Copy,
   Download,
   ExternalLink,
   FileText,
   FileUp,
   Loader2,
+  Mail,
   Pencil,
   Plus,
   Printer,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  TrendingUp,
   Upload,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   ApplicationStatus,
@@ -186,19 +194,48 @@ function createSampleJobs(): JobApplication[] {
   ];
 }
 
-function getStatusTextClass(status: ApplicationStatus): string {
+function getStatusBadgeStyle(status: ApplicationStatus): {
+  wrapper: string;
+  text: string;
+  icon: React.ComponentType<{ className?: string }>;
+} {
   switch (status) {
     case 'Offering':
-      return 'text-emerald-700 font-semibold';
+      return {
+        wrapper: 'border-emerald-200/80 bg-emerald-50 text-emerald-700',
+        text: 'text-emerald-800 font-semibold',
+        icon: Award,
+      };
     case 'Wawancara':
+      return {
+        wrapper: 'border-blue-200/80 bg-blue-50 text-blue-700',
+        text: 'text-blue-800 font-semibold',
+        icon: Sparkles,
+      };
     case 'Psikotes':
-      return 'text-blue-700 font-medium';
+      return {
+        wrapper: 'border-indigo-200/80 bg-indigo-50 text-indigo-700',
+        text: 'text-indigo-800 font-medium',
+        icon: Clock,
+      };
     case 'Dilamar':
-      return 'text-slate-700 font-medium';
+      return {
+        wrapper: 'border-sky-200/80 bg-sky-50 text-sky-700',
+        text: 'text-sky-800 font-medium',
+        icon: FileText,
+      };
     case 'Disimpan':
-      return 'text-slate-500';
+      return {
+        wrapper: 'border-slate-200/80 bg-slate-100 text-slate-600',
+        text: 'text-slate-700 font-medium',
+        icon: Briefcase,
+      };
     case 'Ditolak':
-      return 'text-red-700';
+      return {
+        wrapper: 'border-rose-200/80 bg-rose-50 text-rose-700',
+        text: 'text-rose-800 font-medium',
+        icon: XCircle,
+      };
   }
 }
 
@@ -268,6 +305,148 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
   const [editingJob, setEditingJob] = useState<JobApplication | null>(null);
   const [isJobModalOpen, setIsJobModalOpen] = useState(false);
 
+  // --- Cover Letter / Email Lamaran State ---
+  const [clFormat, setClFormat] = useState<'email' | 'letter'>('email');
+  const [clLanguage, setClLanguage] = useState<CvLanguage>('id');
+  const [clTone, setClTone] = useState<'formal' | 'modern'>('formal');
+  const [clCompany, setClCompany] = useState('PT FinPay Nusantara');
+  const [clRole, setClRole] = useState('Senior Product Designer');
+  const [clRecipient, setClRecipient] = useState('Tim Rekrutmen');
+  const [clSource, setClSource] = useState('LinkedIn');
+  const [clExtraNote, setClExtraNote] = useState('');
+  const [clSubject, setClSubject] = useState('');
+  const [clBody, setClBody] = useState('');
+  const [clCopied, setClCopied] = useState(false);
+
+  const buildCoverLetterFromCv = (
+    opts?: Partial<{
+      format: 'email' | 'letter';
+      lang: CvLanguage;
+      tone: 'formal' | 'modern';
+      company: string;
+      role: string;
+      recipient: string;
+      source: string;
+      extraNote: string;
+    }>
+  ) => {
+    const format = opts?.format ?? clFormat;
+    const lang = opts?.lang ?? clLanguage;
+    const tone = opts?.tone ?? clTone;
+    const company = (opts?.company ?? clCompany).trim() || (lang === 'en' ? 'your company' : 'perusahaan Bapak/Ibu');
+    const role = (opts?.role ?? clRole).trim() || (cv.headline.split('·')[0]?.trim() || 'posisi yang dibuka');
+    const recipient = (opts?.recipient ?? clRecipient).trim() || (lang === 'en' ? 'Hiring Manager' : 'Tim Rekrutmen / HRD');
+    const source = (opts?.source ?? clSource).trim();
+    const extra = (opts?.extraNote ?? clExtraNote).trim();
+
+    const name = cv.fullName.trim() || 'Nama Lengkap';
+    const latestExp = cv.experiences[0];
+    const latestEdu = cv.educations[0];
+    const topSkills = cv.skills
+      .map((s) => s.items.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(', ');
+    const firstHighlight =
+      latestExp?.highlights
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)[0] || '';
+    const contactLine = [cv.email, cv.phone, cv.portfolioUrl].filter((v) => v && v.trim()).join(' | ');
+
+    if (lang === 'en') {
+      const subject = `Application for ${role} — ${name}`;
+      const opening =
+        tone === 'formal'
+          ? `Dear ${recipient},`
+          : `Hi ${recipient},`;
+      const sourceText = source ? ` as advertised on ${source}` : '';
+      const expText = latestExp?.role
+        ? `Most recently, I worked as ${latestExp.role}${latestExp.company ? ` at ${latestExp.company}` : ''}${
+            latestExp.period ? ` (${latestExp.period})` : ''
+          }.${firstHighlight ? ` One of my key contributions includes: ${firstHighlight.replace(/\.$/, '')}.` : ''}`
+        : cv.summary;
+      const eduText = latestEdu?.degree
+        ? `I hold a ${latestEdu.degree}${latestEdu.institution ? ` from ${latestEdu.institution}` : ''} and bring practical skills in ${topSkills || 'relevant tools and collaboration'}.`
+        : topSkills
+          ? `My core strengths include ${topSkills}.`
+          : '';
+      const extraBlock = extra ? `\n\n${extra}` : '';
+      const headerLetter =
+        format === 'letter'
+          ? `${name}\n${cv.location || ''}${contactLine ? `\n${contactLine}` : ''}\n\n${formatDateId(todayIsoDate())}\n\n${recipient}\n${company}\n\n`
+          : '';
+      const closing =
+        format === 'email'
+          ? `I have attached my CV for your review and would welcome the opportunity to discuss how my background aligns with ${company}.\n\nBest regards,\n${name}\n${contactLine}`
+          : `Thank you for your time and consideration. I look forward to the opportunity to contribute to ${company} and discuss my qualifications further.\n\nSincerely,\n\n${name}`;
+
+      const body = `${headerLetter}${opening}\n\nI am writing to express my interest in the ${role} position at ${company}${sourceText}. ${
+        cv.summary ? `${cv.summary}\n\n` : ''
+      }${expText}${eduText ? `\n\n${eduText}` : ''}${extraBlock}\n\n${closing}`.trim();
+
+      setClSubject(subject);
+      setClBody(body);
+      return;
+    }
+
+    const subject = `Lamaran Pekerjaan ${role} — ${name}`;
+    const greeting =
+      tone === 'formal'
+        ? `Yth. ${recipient}\n${company}`
+        : `Halo ${recipient} ${company},`;
+    const intro =
+      tone === 'formal'
+        ? `Dengan hormat,\n\nMelalui ${format === 'email' ? 'email' : 'surat'} ini, saya bermaksud mengajukan lamaran untuk posisi ${role} di ${company}${
+            source ? ` yang saya ketahui melalui ${source}` : ''
+          }.`
+        : `Perkenalkan, saya ${name}. Saya sangat tertarik melamar untuk posisi ${role} di ${company}${
+            source ? ` (info dari ${source})` : ''
+          }.`;
+    const expParagraph = latestExp?.role
+      ? `Sebelumnya saya berpengalaman sebagai ${latestExp.role}${
+          latestExp.company ? ` di ${latestExp.company}` : ''
+        }${latestExp.period ? ` (${latestExp.period})` : ''}.${
+          firstHighlight ? ` Salah satu pencapaian utama saya adalah: ${firstHighlight.replace(/\.$/, '')}.` : ''
+        }`
+      : cv.summary;
+    const skillEduParagraph = [
+      latestEdu?.degree
+        ? `Latar belakang pendidikan saya adalah ${latestEdu.degree}${
+            latestEdu.institution ? ` dari ${latestEdu.institution}` : ''
+          }.`
+        : '',
+      topSkills ? `Keahlian utama yang saya kuasai mencakup ${topSkills}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const extraParagraph = extra ? `\n\n${extra}` : '';
+    const letterHeader =
+      format === 'letter'
+        ? `${cv.location ? `${cv.location}, ` : ''}${formatDateId(todayIsoDate())}\nHal: Lamaran Posisi ${role}\n\n`
+        : '';
+    const signOff =
+      format === 'email'
+        ? `Sebagai bahan pertimbangan, saya lampirkan CV terbaru saya${
+            cv.portfolioUrl ? ` serta portofolio (${cv.portfolioUrl})` : ''
+          }. Besar harapan saya dapat berdiskusi lebih lanjut pada tahap wawancara.\n\nHormat saya,\n${name}\n${contactLine}`
+        : `Demikian surat lamaran ini saya sampaikan dengan lampiran CV terbaru. Atas perhatian dan kesempatan wawancara yang diberikan, saya ucapkan terima kasih.\n\nHormat saya,\n\n${name}\n${contactLine}`;
+
+    const body = `${letterHeader}${greeting}\n\n${intro}${
+      cv.summary ? `\n\n${cv.summary}` : ''
+    }\n\n${expParagraph}${skillEduParagraph ? `\n\n${skillEduParagraph}` : ''}${extraParagraph}\n\n${signOff}`.trim();
+
+    setClSubject(subject);
+    setClBody(body);
+  };
+
+  useEffect(() => {
+    if (!clBody) {
+      buildCoverLetterFromCv();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     saveStorage(STORAGE_CV_KEY, cv);
   }, [cv]);
@@ -303,6 +482,19 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
         label: 'Cetak / Simpan PDF',
         onClick: handlePrintCv,
       });
+    } else if (subTab === 'cover-letter') {
+      onRegisterPrimaryAction({
+        label: clFormat === 'letter' ? 'Cetak Surat Lamaran' : 'Salin Email Lamaran',
+        onClick: async () => {
+          if (clFormat === 'letter') {
+            window.print();
+          } else {
+            await navigator.clipboard.writeText(`Subject: ${clSubject}\n\n${clBody}`);
+            setClCopied(true);
+            window.setTimeout(() => setClCopied(false), 1800);
+          }
+        },
+      });
     } else {
       onRegisterPrimaryAction({
         label: 'Tambah Lamaran',
@@ -310,7 +502,7 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
       });
     }
     return () => onRegisterPrimaryAction(null);
-  }, [subTab, onRegisterPrimaryAction]);
+  }, [subTab, clFormat, clSubject, clBody, onRegisterPrimaryAction]);
 
   // --- CV PDF Polish Handlers ---
   const handleSelectPolishPdf = (files: FileList | null) => {
@@ -561,60 +753,100 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
 
   return (
     <div className="space-y-6">
-      {/* Header & Sub-tab Switcher (Hidden on print) */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Pembuat CV ATS-Friendly & Tracker Lamaran
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Susun dari awal atau unggah CV PDF yang sudah ada untuk dirapikan, diperbagus kalimatnya, lalu cetak ulang jadi ATS bersih.
-          </p>
-        </div>
+      {/* Dark Architectural Hero Header & Sub-tab Switcher (Hidden on print) */}
+      <section className="no-print hero-dark-banner p-6 sm:p-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                Pembuat CV ATS-Friendly & Tracker Lamaran
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  atsChecks.every((c) => c.passed)
+                    ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
+                    : 'border-amber-400/30 bg-amber-500/15 text-amber-200'
+                }`}
+              >
+                {atsChecks.every((c) => c.passed) ? (
+                  <CheckCircle2 className="h-3 w-3 text-emerald-300" />
+                ) : (
+                  <CircleAlert className="h-3 w-3 text-amber-300" />
+                )}
+                <span>
+                  Kesiapan ATS {atsChecks.filter((c) => c.passed).length}/{atsChecks.length}
+                </span>
+              </span>
+            </div>
+            <p className="mt-1.5 text-sm text-slate-300 leading-relaxed">
+              Susun dari awal atau unggah CV PDF yang sudah ada untuk dirapikan, diperbagus kalimatnya, lalu cetak ulang jadi ATS bersih.
+            </p>
+          </div>
 
-        <div className="inline-flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
-          <button
-            type="button"
-            onClick={() => setSubTab('cv')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-              subTab === 'cv'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>Pembuat & Perapih CV ATS</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('tracker')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-              subTab === 'tracker'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Briefcase className="h-3.5 w-3.5" />
-            <span>Tracker Lamaran ({jobs.length})</span>
-          </button>
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/15 bg-white/10 p-1 shrink-0 self-start lg:self-auto">
+            <button
+              type="button"
+              onClick={() => setSubTab('cv')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-all ${
+                subTab === 'cv'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>CV ATS</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                buildCoverLetterFromCv();
+                setSubTab('cover-letter');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-all ${
+                subTab === 'cover-letter'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              <span>Cover Letter</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('tracker')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition-all ${
+                subTab === 'tracker'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <Briefcase className="h-3.5 w-3.5" />
+              <span>Tracker ({jobs.length})</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* ================= SUB-TAB 1: PEMBUAT & PERAPIH CV ATS ================= */}
       {subTab === 'cv' && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
           {/* Left Column: Editor Controls (No Print) */}
           <div className="no-print space-y-5 xl:col-span-5">
-            {/* NEW: Rapikan & Perbagus CV PDF Panel */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            {/* Rapikan & Perbagus CV PDF Panel */}
+            <section className="card-elevated p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Rapikan & Perbagus CV PDF yang Sudah Ada
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Unggah file CV PDF lamamu untuk diubah ke format ATS 1 kolom yang rapi, diperbaiki ejaannya, dan dipertajam bahasanya tanpa mengarang data.
-                  </p>
+                <div className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0 mt-0.5">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Rapikan & Perbagus CV PDF yang Sudah Ada
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Unggah file CV PDF lamamu untuk diubah ke format ATS 1 kolom yang rapi, diperbaiki ejaannya, dan dipertajam bahasanya tanpa mengarang data.
+                    </p>
+                  </div>
                 </div>
                 {previousCvSnapshot && (
                   <button
@@ -633,7 +865,10 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
                 type="file"
                 accept="application/pdf"
                 className="hidden"
-                onChange={(e) => handleSelectPolishPdf(e.target.files)}
+                onChange={(e) => {
+                  handleSelectPolishPdf(e.target.files);
+                  e.target.value = '';
+                }}
               />
 
               {/* Dropzone / Selected PDF */}
@@ -810,16 +1045,24 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
             </section>
 
             {/* Format & Backup Toolbar */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card-elevated p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">Pengaturan Dokumen</h2>
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                  </div>
+                  <h2 className="text-sm font-semibold text-slate-900">Pengaturan Dokumen</h2>
+                </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <input
                     ref={cvJsonInputRef}
                     type="file"
                     accept="application/json"
                     className="hidden"
-                    onChange={(e) => handleImportCvJson(e.target.files)}
+                    onChange={(e) => {
+                      handleImportCvJson(e.target.files);
+                      e.target.value = '';
+                    }}
                   />
                   <button
                     type="button"
@@ -888,11 +1131,26 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
               </div>
 
               {/* Objective ATS Checklist */}
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <p className="text-xs font-semibold text-slate-700">
-                  Pemeriksaan Kesiapan ATS ({atsChecks.filter((c) => c.passed).length}/
-                  {atsChecks.length} terpenuhi)
-                </p>
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-700">Pemeriksaan Kesiapan ATS</p>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      atsChecks.every((c) => c.passed)
+                        ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
+                        : 'border-amber-200/80 bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {atsChecks.every((c) => c.passed) ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <CircleAlert className="h-3 w-3" />
+                    )}
+                    <span>
+                      {atsChecks.filter((c) => c.passed).length}/{atsChecks.length} Terpenuhi
+                    </span>
+                  </span>
+                </div>
                 <ul className="space-y-1.5">
                   {atsChecks.map((check) => (
                     <li key={check.label} className="flex items-start gap-2 text-xs">
@@ -911,8 +1169,13 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
             </section>
 
             {/* Personal Info */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
-              <h2 className="text-sm font-semibold text-slate-900">1. Data Diri & Kontak</h2>
+            <section className="card-elevated p-5 space-y-3.5">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                  1
+                </span>
+                <h2 className="text-sm font-semibold text-slate-900">Data Diri & Kontak</h2>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-600 mb-1">Nama Lengkap</label>
@@ -987,9 +1250,14 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
             </section>
 
             {/* Experience */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card-elevated p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">2. Pengalaman Kerja</h2>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                    2
+                  </span>
+                  <h2 className="text-sm font-semibold text-slate-900">Pengalaman Kerja</h2>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1114,9 +1382,14 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
             </section>
 
             {/* Education */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <section className="card-elevated p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">3. Pendidikan</h2>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                    3
+                  </span>
+                  <h2 className="text-sm font-semibold text-slate-900">Pendidikan</h2>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1222,9 +1495,14 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
             </section>
 
             {/* Skills */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
+            <section className="card-elevated p-5 space-y-3.5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">4. Keahlian</h2>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                    4
+                  </span>
+                  <h2 className="text-sm font-semibold text-slate-900">Keahlian</h2>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1286,9 +1564,14 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
             </section>
 
             {/* Projects / Certifications */}
-            <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
+            <section className="card-elevated p-5 space-y-3.5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">5. Proyek & Sertifikasi</h2>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                    5
+                  </span>
+                  <h2 className="text-sm font-semibold text-slate-900">Proyek & Sertifikasi</h2>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1388,27 +1671,41 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
 
           {/* Right Column: Live A4 ATS Paper Preview */}
           <div className="print-only-container xl:col-span-7 xl:sticky xl:top-20">
-            <div className="no-print mb-3 flex items-center justify-between">
-              <p className="text-xs font-medium text-slate-500">
+            <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-slate-600">
                 Pratinjau Kertas A4 (Format 1 Kolom Ramah Mesin ATS)
               </p>
-              <button
-                type="button"
-                onClick={handlePrintCv}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap transition-colors"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span>Cetak / Simpan PDF</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    buildCoverLetterFromCv();
+                    setSubTab('cover-letter');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50 whitespace-nowrap transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-blue-700" />
+                  <span>Buat Cover Letter / Email</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintCv}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-blue-800 whitespace-nowrap transition-colors"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Cetak / Simpan PDF</span>
+                </button>
+              </div>
             </div>
 
-            <article
-              className={`cv-print-sheet rounded-xl border border-slate-200 bg-white shadow-sm ${
-                cv.density === 'compact'
-                  ? 'p-8 text-[12px] leading-[1.45]'
-                  : 'p-10 text-[13px] leading-[1.55]'
-              } ${cv.fontStyle === 'serif' ? 'font-serif' : 'font-sans'} text-slate-900`}
-            >
+            <div className="rounded-2xl border border-slate-300/70 bg-slate-200/75 p-4 sm:p-6 shadow-inner print:border-none print:bg-white print:p-0 print:shadow-none">
+              <article
+                className={`cv-print-sheet rounded-lg border border-slate-200 bg-white shadow-md ${
+                  cv.density === 'compact'
+                    ? 'p-8 text-[12px] leading-[1.45]'
+                    : 'p-10 text-[13px] leading-[1.55]'
+                } ${cv.fontStyle === 'serif' ? 'font-serif' : 'font-sans'} text-slate-900`}
+              >
               {/* Header */}
               <header className="border-b border-slate-900 pb-3.5">
                 <h2
@@ -1552,48 +1849,319 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
                   </div>
                 </section>
               )}
+              </article>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SUB-TAB 2: COVER LETTER & EMAIL LAMARAN ================= */}
+      {subTab === 'cover-letter' && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+          {/* Left: Target Role & CV Auto-Pull Controls */}
+          <aside className="no-print card-elevated p-6 space-y-5 xl:col-span-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0 mt-0.5">
+                  <Mail className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Generator Cover Letter & Email Lamaran
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Menarik otomatis nama, pengalaman terakhir, pendidikan, dan keahlian dari CV ATS kamu.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setClFormat('email');
+                  buildCoverLetterFromCv({ format: 'email' });
+                }}
+                className={`rounded-lg border py-2 text-xs font-medium transition-colors ${
+                  clFormat === 'email'
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Badan Email Lamaran
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClFormat('letter');
+                  buildCoverLetterFromCv({ format: 'letter' });
+                }}
+                className={`rounded-lg border py-2 text-xs font-medium transition-colors ${
+                  clFormat === 'letter'
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Surat Resmi (PDF)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Bahasa</label>
+                <select
+                  value={clLanguage}
+                  onChange={(e) => {
+                    const lang = e.target.value as CvLanguage;
+                    setClLanguage(lang);
+                    buildCoverLetterFromCv({ lang });
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900"
+                >
+                  <option value="id">Bahasa Indonesia</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Gaya Penulisan</label>
+                <select
+                  value={clTone}
+                  onChange={(e) => {
+                    const tone = e.target.value as 'formal' | 'modern';
+                    setClTone(tone);
+                    buildCoverLetterFromCv({ tone });
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900"
+                >
+                  <option value="formal">Profesional Formal</option>
+                  <option value="modern">Ringkas Modern</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Nama Perusahaan Tujuan
+                </label>
+                <input
+                  type="text"
+                  value={clCompany}
+                  onChange={(e) => setClCompany(e.target.value)}
+                  placeholder="Contoh: PT Bank Digital Nusantara"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Posisi yang Dilamar
+                </label>
+                <input
+                  type="text"
+                  value={clRole}
+                  onChange={(e) => setClRole(e.target.value)}
+                  placeholder="Contoh: Product Designer"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Kepada / Nama HRD
+                  </label>
+                  <input
+                    type="text"
+                    value={clRecipient}
+                    onChange={(e) => setClRecipient(e.target.value)}
+                    placeholder="Bapak/Ibu HRD"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Sumber Info Lowongan
+                  </label>
+                  <input
+                    type="text"
+                    value={clSource}
+                    onChange={(e) => setClSource(e.target.value)}
+                    placeholder="LinkedIn / JobStreet"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Alasan Tertarik / Catatan Tambahan (Opsional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={clExtraNote}
+                  onChange={(e) => setClExtraNote(e.target.value)}
+                  placeholder="Misal: Tertarik bergabung karena ekspansi produk pembayaran UMKM..."
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => buildCoverLetterFromCv()}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap transition-colors"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Susun Ulang dari Data CV Terbaru</span>
+            </button>
+          </aside>
+
+          {/* Right: Live Editable Draft & Print/Mail Export */}
+          <div className="print-only-container xl:col-span-7 space-y-4">
+            <section className="no-print card-elevated p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {clFormat === 'email' ? 'Draf Email Lamaran Siap Kirim' : 'Draf Surat Lamaran (A4)'}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Semua teks bisa langsung kamu sunting sebelum disalin atau dicetak.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const full = clFormat === 'email' ? `Subject: ${clSubject}\n\n${clBody}` : clBody;
+                      await navigator.clipboard.writeText(full);
+                      setClCopied(true);
+                      window.setTimeout(() => setClCopied(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                  >
+                    {clCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{clCopied ? 'Tersalin' : 'Salin Teks'}</span>
+                  </button>
+                  {clFormat === 'email' ? (
+                    <a
+                      href={`mailto:?subject=${encodeURIComponent(clSubject)}&body=${encodeURIComponent(clBody)}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      <span>Buka Aplikasi Email</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Cetak / Simpan PDF</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {clFormat === 'email' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Subjek Email
+                  </label>
+                  <input
+                    type="text"
+                    value={clSubject}
+                    onChange={(e) => setClSubject(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Isi {clFormat === 'email' ? 'Email' : 'Surat Lamaran'}
+                </label>
+                <textarea
+                  rows={16}
+                  value={clBody}
+                  onChange={(e) => setClBody(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-3 text-sm leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+            </section>
+
+            {/* Clean Printable Sheet for Cover Letter */}
+            <article className="hidden print:block cv-print-sheet bg-white p-10 font-sans text-[13px] leading-[1.65] text-slate-900 whitespace-pre-wrap">
+              {clBody}
             </article>
           </div>
         </div>
       )}
 
-      {/* ================= SUB-TAB 2: TRACKER LAMARAN ================= */}
+      {/* ================= SUB-TAB 3: TRACKER LAMARAN ================= */}
       {subTab === 'tracker' && (
         <div className="no-print space-y-6">
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-              <p className="text-xs text-slate-500">Total Lamaran</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="card-elevated p-5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-500">Total Lamaran</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                  <Briefcase className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                 {jobMetrics.total}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Tercatat di perangkat ini</p>
+              <p className="mt-1.5 text-xs text-slate-500">Tercatat di perangkat ini</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-              <p className="text-xs text-slate-500">Sedang Diproses</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-blue-700 tabular-nums">
+            <div className="card-elevated p-5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-500">Sedang Diproses</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                  <Clock className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-blue-700 tabular-nums">
                 {jobMetrics.inProcess}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Psikotes & Wawancara</p>
+              <p className="mt-1.5 text-xs text-slate-500">Psikotes & Wawancara</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-              <p className="text-xs text-slate-500">Tahap Offering</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-emerald-700 tabular-nums">
+            <div className="card-elevated p-5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-500">Tahap Offering</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                  <Award className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
                 {jobMetrics.offering}
               </p>
-              <p className="mt-1 text-xs text-slate-500">Penawaran kerja diterima</p>
+              <p className="mt-1.5 text-xs text-slate-500">Penawaran kerja diterima</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-              <p className="text-xs text-slate-500">Tingkat Respons</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+            <div className="card-elevated p-5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-500">Tingkat Respons</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
                 {jobMetrics.responseRate}%
               </p>
-              <p className="mt-1 text-xs text-slate-500">Dari lamaran yang dikirim</p>
+              <div className="mt-2 flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+                    style={{ width: `${jobMetrics.responseRate}%` }}
+                  />
+                </div>
+                <span className="text-[11px] text-slate-500 whitespace-nowrap">dari terkirim</span>
+              </div>
             </div>
           </div>
 
           {/* Filter & Search Bar */}
-          <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <section className="card-elevated overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
               <div className="relative w-full sm:w-72">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -1672,6 +2240,8 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {filteredJobs.map((job) => {
                       const safeUrl = getSafeExternalUrl(job.sourceUrl);
+                      const statusStyle = getStatusBadgeStyle(job.status);
+                      const StatusIcon = statusStyle.icon;
                       return (
                         <tr key={job.id} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-3.5 pl-5 pr-3 max-w-sm">
@@ -1701,22 +2271,28 @@ export const CareerHubTool: React.FC<CareerHubToolProps> = ({ onRegisterPrimaryA
                             {job.salaryRange || '-'}
                           </td>
                           <td className="py-3.5 px-3 whitespace-nowrap">
-                            <select
-                              value={job.status}
-                              onChange={(e) =>
-                                handleInlineStatusChange(job.id, e.target.value as ApplicationStatus)
-                              }
-                              aria-label={`Status lamaran ${job.company}`}
-                              className={`rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs focus:border-blue-600 focus:outline-none ${getStatusTextClass(
-                                job.status
-                              )}`}
+                            <div
+                              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 ${statusStyle.wrapper}`}
                             >
-                              {APPLICATION_STATUSES.map((st) => (
-                                <option key={st} value={st} className="text-slate-900 font-normal">
-                                  {st}
-                                </option>
-                              ))}
-                            </select>
+                              <StatusIcon className="h-3.5 w-3.5 shrink-0" />
+                              <select
+                                value={job.status}
+                                onChange={(e) =>
+                                  handleInlineStatusChange(
+                                    job.id,
+                                    e.target.value as ApplicationStatus
+                                  )
+                                }
+                                aria-label={`Status lamaran ${job.company}`}
+                                className={`bg-transparent pr-1 text-xs focus:outline-none ${statusStyle.text}`}
+                              >
+                                {APPLICATION_STATUSES.map((st) => (
+                                  <option key={st} value={st} className="text-slate-900 font-normal">
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           </td>
                           <td className="py-3.5 px-3 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
                             {formatDateId(job.appliedDate)}

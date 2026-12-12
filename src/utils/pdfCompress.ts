@@ -177,6 +177,48 @@ export async function renderPdfFirstPagePreview(inputBytes: Uint8Array): Promise
   }
 }
 
+export async function renderPdfPagePreview(
+  inputBytes: Uint8Array,
+  pageNumber = 1,
+  targetScale = 1.6
+): Promise<{ dataUrl: string; widthPt: number; heightPt: number; pageCount: number } | null> {
+  try {
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(inputBytes),
+      useSystemFonts: true,
+    });
+    const pdf = await loadingTask.promise;
+    const safePage = Math.max(1, Math.min(pageNumber, pdf.numPages));
+    const page = await pdf.getPage(safePage);
+    const baseViewport = page.getViewport({ scale: 1 });
+    const renderScale = Math.min(2.0, Math.max(1.0, targetScale));
+    const viewport = page.getViewport({ scale: renderScale });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) {
+      await loadingTask.destroy();
+      return null;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const result = {
+      dataUrl,
+      widthPt: baseViewport.width,
+      heightPt: baseViewport.height,
+      pageCount: pdf.numPages,
+    };
+    await loadingTask.destroy();
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Extracts readable text from a PDF in the browser using pdfjs-dist.
  * Returns empty string if the PDF is a scanned image without text layer.

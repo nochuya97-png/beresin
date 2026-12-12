@@ -1,19 +1,29 @@
 import React, { useCallback, useState } from 'react';
 import {
   Briefcase,
+  Calculator,
+  CheckSquare,
+  ChevronRight,
+  FileText,
   Image as ImageIcon,
   Menu,
+  QrCode,
   Receipt,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { CareerHubTool } from './components/CareerHubTool';
+import { ChecklistTool } from './components/ChecklistTool';
+import { FinanceCalcTool } from './components/FinanceCalcTool';
 import { MediaStudioTool } from './components/MediaStudioTool';
 import { SplitBillTool } from './components/SplitBillTool';
+import { TextToolsModule } from './components/TextToolsModule';
+import { WaQrTool } from './components/WaQrTool';
 import { WorkspaceModule } from './types';
 
 interface NavModuleConfig {
   id: WorkspaceModule;
+  group: 'harian' | 'dokumen';
   label: string;
   shortDesc: string;
   breadcrumb: string;
@@ -23,26 +33,84 @@ interface NavModuleConfig {
 const MODULES: NavModuleConfig[] = [
   {
     id: 'patungan',
+    group: 'harian',
     label: 'Patungan & Split Bill',
-    shortDesc: 'Hitung pajak, servis, & teks WA',
+    shortDesc: 'Rincian, bagi rata, struk PNG & WA',
     breadcrumb: 'Patungan & Split Bill',
     icon: Receipt,
   },
   {
+    id: 'wa-qr',
+    group: 'harian',
+    label: 'WA, QR & Link',
+    shortDesc: 'Link wa.me, QR Wi-Fi & tautan PNG',
+    breadcrumb: 'Generator WA, QR & Link Instan',
+    icon: QrCode,
+  },
+  {
+    id: 'finansial',
+    group: 'harian',
+    label: 'Belanja & Gaji',
+    shortDesc: 'Harga satuan, promo, THP & pos',
+    breadcrumb: 'Kalkulator Belanja & Finansial',
+    icon: Calculator,
+  },
+  {
+    id: 'checklist',
+    group: 'harian',
+    label: 'Checklist & Catatan',
+    shortDesc: 'Lamaran, packing, belanja ke WA',
+    breadcrumb: 'Checklist & Catatan Instan',
+    icon: CheckSquare,
+  },
+  {
     id: 'studio',
+    group: 'dokumen',
     label: 'Olah Gambar & PDF',
-    shortDesc: 'Kompres, enhance, grid foto, PDF',
+    shortDesc: 'Pas foto, TTD PDF, grid, kompres',
     breadcrumb: 'Olah Gambar & PDF',
     icon: ImageIcon,
   },
   {
+    id: 'teks',
+    group: 'dokumen',
+    label: 'Teks, Surat & Kuitansi',
+    shortDesc: 'Draf surat, kuitansi PDF, bersih teks',
+    breadcrumb: 'Alat Teks & Template Dokumen',
+    icon: FileText,
+  },
+  {
     id: 'karier',
+    group: 'dokumen',
     label: 'CV ATS & Lamaran',
-    shortDesc: 'Buat & perbagus CV PDF, lamaran',
+    shortDesc: 'CV PDF, cover letter & tracker',
     breadcrumb: 'CV ATS & Lamaran',
     icon: Briefcase,
   },
 ];
+
+const NAV_GROUPS: { id: 'harian' | 'dokumen'; title: string }[] = [
+  { id: 'harian', title: 'Utilitas Harian' },
+  { id: 'dokumen', title: 'Media, Dokumen & Karier' },
+];
+
+const BrandMark: React.FC = () => (
+  <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden="true">
+    <defs>
+      <linearGradient id="beresinLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#3B82F6" />
+        <stop offset="100%" stopColor="#1D4ED8" />
+      </linearGradient>
+    </defs>
+    <rect width="32" height="32" rx="9" fill="url(#beresinLogoGrad)" />
+    <path
+      d="M10 10.5h7.6a2.8 2.8 0 0 1 0 5.6H10v-5.6Zm0 5.6h8.2a2.9 2.9 0 0 1 0 5.8H10v-5.8Z"
+      className="fill-none stroke-white"
+      strokeWidth="2.2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<WorkspaceModule>('patungan');
@@ -67,61 +135,81 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 flex">
-      {/* Desktop Sidebar (248px) */}
-      <aside className="no-print hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center px-6 border-b border-slate-100">
+    <div className="min-h-screen bg-[#EEF2F6] text-slate-900 flex">
+      {/* Desktop Sidebar (268px Obsidian Slate) */}
+      <aside className="no-print hidden lg:flex lg:w-[268px] lg:flex-col lg:fixed lg:inset-y-0 bg-[#0B1120] text-slate-100 border-r border-slate-800/80 shadow-xl">
+        <div className="flex h-16 items-center justify-between px-6 border-b border-slate-800/80">
           <button
             type="button"
             onClick={() => handleSwitchModule('patungan')}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-3 text-left whitespace-nowrap shrink-0"
           >
-            Beresin
+            <BrandMark />
+            <span className="font-display text-lg font-bold tracking-tight text-white">
+              Beresin
+            </span>
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-1" aria-label="Menu Utama">
-          <p className="px-3 pb-2 text-xs font-medium text-slate-400">Alat Harian</p>
-          {MODULES.map((mod) => {
-            const Icon = mod.icon;
-            const active = activeModule === mod.id;
-            return (
-              <button
-                key={mod.id}
-                type="button"
-                onClick={() => handleSwitchModule(mod.id)}
-                className={`w-full flex items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-700 hover:bg-slate-100/80 hover:text-slate-900'
-                }`}
-              >
-                <Icon
-                  className={`h-4 w-4 mt-0.5 shrink-0 ${
-                    active ? 'text-white' : 'text-slate-500'
-                  }`}
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium leading-tight truncate">{mod.label}</p>
-                  <p
-                    className={`mt-0.5 text-xs truncate ${
-                      active ? 'text-slate-300' : 'text-slate-500'
+        <nav className="flex-1 overflow-y-auto px-4 py-5 space-y-5" aria-label="Menu Utama">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.id} className="space-y-1.5">
+              <p className="px-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {group.title}
+              </p>
+              {MODULES.filter((m) => m.group === group.id).map((mod) => {
+                const Icon = mod.icon;
+                const active = activeModule === mod.id;
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => handleSwitchModule(mod.id)}
+                    className={`group w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${
+                      active
+                        ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-md shadow-blue-950/40'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
-                    {mod.shortDesc}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-800/90 text-slate-300 group-hover:bg-slate-700'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold leading-tight truncate">{mod.label}</p>
+                        <p
+                          className={`mt-0.5 text-xs truncate ${
+                            active ? 'text-blue-100' : 'text-slate-400'
+                          }`}
+                        >
+                          {mod.shortDesc}
+                        </p>
+                      </div>
+                    </div>
+                    {active && <ChevronRight className="h-4 w-4 shrink-0 text-blue-200" />}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        <div className="border-t border-slate-100 px-5 py-4">
-          <div className="flex items-start gap-2.5 text-xs text-slate-500">
-            <ShieldCheck className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              Catatan tersimpan di perangkat Anda. Olah gambar & kompres PDF diproses lokal di browser.
-            </p>
+        <div className="p-4 border-t border-slate-800/80">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5">
+            <div className="flex items-start gap-2.5 text-xs text-slate-300">
+              <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-500/15 text-blue-400">
+                <ShieldCheck className="h-3.5 w-3.5" />
+              </div>
+              <p className="leading-relaxed text-slate-400">
+                Foto, QR, tanda tangan PDF & dokumen diproses lokal di browser. Catatan dan CV tersimpan di perangkat Anda.
+              </p>
+            </div>
           </div>
         </div>
       </aside>
@@ -130,63 +218,77 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white border-r border-slate-200">
-            <div className="flex h-16 items-center justify-between px-5 border-b border-slate-100">
-              <span className="font-display text-lg font-bold tracking-tight text-slate-900">
-                Beresin
-              </span>
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#0B1120] text-slate-100 border-r border-slate-800">
+            <div className="flex h-16 items-center justify-between px-5 border-b border-slate-800 shrink-0">
+              <div className="inline-flex items-center gap-2.5">
+                <BrandMark />
+                <span className="font-display text-lg font-bold tracking-tight text-white">
+                  Beresin
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Tutup navigasi"
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-1">
-              {MODULES.map((mod) => {
-                const Icon = mod.icon;
-                const active = activeModule === mod.id;
-                return (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    onClick={() => handleSwitchModule(mod.id)}
-                    className={`w-full flex items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors ${
-                      active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-4 w-4 mt-0.5 shrink-0 ${
-                        active ? 'text-white' : 'text-slate-500'
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium leading-tight">{mod.label}</p>
-                      <p
-                        className={`mt-0.5 text-xs ${
-                          active ? 'text-slate-300' : 'text-slate-500'
+            <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.id} className="space-y-1">
+                  <p className="px-3 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {group.title}
+                  </p>
+                  {MODULES.filter((m) => m.group === group.id).map((mod) => {
+                    const Icon = mod.icon;
+                    const active = activeModule === mod.id;
+                    return (
+                      <button
+                        key={mod.id}
+                        type="button"
+                        onClick={() => handleSwitchModule(mod.id)}
+                        className={`w-full flex items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                          active
+                            ? 'bg-blue-600 text-white'
+                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                         }`}
                       >
-                        {mod.shortDesc}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                        <div
+                          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                            active ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold leading-tight">{mod.label}</p>
+                          <p
+                            className={`mt-0.5 text-xs ${
+                              active ? 'text-blue-100' : 'text-slate-400'
+                            }`}
+                          >
+                            {mod.shortDesc}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
           </aside>
         </div>
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col lg:pl-[248px] min-w-0">
+      <div className="flex-1 flex flex-col lg:pl-[268px] min-w-0">
         {/* Top Bar Contract: Breadcrumb on left + 1 Contextual Primary Action on right */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-6 border-b border-slate-200 bg-white/95 backdrop-blur-xs px-4 sm:px-8">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-6 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm px-4 sm:px-8 shadow-[0_1px_8px_rgba(15,23,42,0.04)]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -197,14 +299,14 @@ export default function App() {
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="font-display font-semibold text-slate-900 lg:hidden whitespace-nowrap">
+              <span className="font-display font-bold text-slate-900 lg:hidden whitespace-nowrap">
                 Beresin
               </span>
               <span className="hidden lg:inline text-slate-400 whitespace-nowrap">Beresin</span>
               <span className="text-slate-300" aria-hidden="true">
                 /
               </span>
-              <span className="font-medium text-slate-900 truncate">
+              <span className="font-semibold text-slate-900 truncate">
                 {currentModule.breadcrumb}
               </span>
             </div>
@@ -215,7 +317,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={primaryAction.onClick}
-                className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors"
+                className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors"
               >
                 {primaryAction.label}
               </button>
@@ -224,12 +326,24 @@ export default function App() {
         </header>
 
         {/* Workspace Viewport */}
-        <main className="flex-1 mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8">
+        <main className="flex-1 mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-8 sm:py-8">
           {activeModule === 'patungan' && (
             <SplitBillTool onRegisterPrimaryAction={registerPrimaryAction} />
           )}
+          {activeModule === 'wa-qr' && (
+            <WaQrTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'finansial' && (
+            <FinanceCalcTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'checklist' && (
+            <ChecklistTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
           {activeModule === 'studio' && (
             <MediaStudioTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'teks' && (
+            <TextToolsModule onRegisterPrimaryAction={registerPrimaryAction} />
           )}
           {activeModule === 'karier' && (
             <CareerHubTool onRegisterPrimaryAction={registerPrimaryAction} />

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Download,
+  Loader2,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -28,6 +30,7 @@ interface EnhanceSourcePhoto {
 }
 
 interface PhotoEnhancePanelProps {
+  isActive?: boolean;
   onDownloadReady?: (action: { label: string; onClick: () => void } | null) => void;
 }
 
@@ -52,7 +55,10 @@ function triggerDownload(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownloadReady }) => {
+export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({
+  isActive = true,
+  onDownloadReady,
+}) => {
   const [photo, setPhoto] = useState<EnhanceSourcePhoto | null>(null);
   const [settings, setSettings] = useState<EnhanceSettings>(DEFAULT_ENHANCE_SETTINGS);
   const [enhancedResult, setEnhancedResult] = useState<{
@@ -66,6 +72,7 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastEnhancedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!photo) return;
@@ -80,10 +87,12 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
           URL.revokeObjectURL(res.url);
           return;
         }
-        setEnhancedResult((prev) => {
-          if (prev?.url) URL.revokeObjectURL(prev.url);
-          return res;
-        });
+        const prevUrl = lastEnhancedUrlRef.current;
+        lastEnhancedUrlRef.current = res.url;
+        setEnhancedResult(res);
+        if (prevUrl && prevUrl !== res.url) {
+          window.setTimeout(() => URL.revokeObjectURL(prevUrl), 300);
+        }
       } catch (err) {
         if (!cancelled) {
           setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses enhance foto.');
@@ -161,7 +170,7 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
   };
 
   useEffect(() => {
-    if (!onDownloadReady) return;
+    if (!onDownloadReady || !isActive) return;
     if (photo && enhancedResult) {
       onDownloadReady({
         label: 'Unduh Hasil Enhance',
@@ -171,7 +180,7 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
       onDownloadReady(null);
     }
     return () => onDownloadReady(null);
-  }, [photo, enhancedResult, settings.format, onDownloadReady]);
+  }, [isActive, photo, enhancedResult, settings.format, onDownloadReady]);
 
   const applyPreset = (presetId: Exclude<EnhanceSettings['preset'], 'custom'>) => {
     const found = ENHANCE_PRESETS.find((p) => p.id === presetId);
@@ -205,7 +214,10 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={(e) => handleSelectFile(e.target.files)}
+        onChange={(e) => {
+          handleSelectFile(e.target.files);
+          e.target.value = '';
+        }}
       />
 
       {/* Left: Interactive Before / After Canvas Preview */}
@@ -217,9 +229,9 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
               e.preventDefault();
               handleSelectFile(e.dataTransfer.files);
             }}
-            className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"
+            className="studio-dots rounded-2xl border-2 border-dashed border-slate-300/90 px-6 py-16 text-center shadow-sm"
           >
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-blue-700 shadow-sm">
               <Sparkles className="h-6 w-6" />
             </div>
             <h2 className="mt-4 text-base font-semibold text-slate-900">
@@ -232,7 +244,7 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap transition-colors shadow-xs"
               >
                 <Upload className="h-4 w-4" />
                 <span>Pilih Foto</span>
@@ -247,11 +259,30 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
             </div>
           </div>
         ) : (
-          <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <section className="card-elevated overflow-hidden">
             {/* Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-slate-900">{photo.name}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-sm font-semibold text-slate-900">{photo.name}</p>
+                  {isProcessing ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-blue-200/70 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <span>Memproses...</span>
+                    </span>
+                  ) : (
+                    enhancedResult && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200/70 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>
+                          {settings.upscaleFactor > 1
+                            ? `Upscale ${settings.upscaleFactor}× Siap`
+                            : 'Siap Unduh'}
+                        </span>
+                      </span>
+                    )
+                  )}
+                </div>
                 <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
                   Asli: {photo.originalWidth}×{photo.originalHeight} ({formatBytes(photo.originalSize)})
                   {enhancedResult && (
@@ -309,8 +340,8 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
             </div>
 
             {/* Preview Viewport */}
-            <div className="bg-slate-100/80 p-5">
-              <div className="relative mx-auto flex max-h-[500px] min-h-[340px] items-center justify-center overflow-hidden rounded-lg">
+            <div className="studio-mat p-5">
+              <div className="relative mx-auto flex max-h-[500px] min-h-[360px] items-center justify-center overflow-hidden rounded-lg">
                 {viewMode === 'split' && enhancedResult ? (
                   <div className="relative inline-block max-h-[480px] select-none">
                     {/* Base: Enhanced Result */}
@@ -363,7 +394,7 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
 
               {viewMode === 'split' && enhancedResult && (
                 <div className="mt-4 flex items-center gap-3 max-w-md mx-auto">
-                  <span className="text-xs font-medium text-slate-600 whitespace-nowrap">
+                  <span className="text-xs font-medium text-slate-200 whitespace-nowrap">
                     Geser Pembanding
                   </span>
                   <input
@@ -373,9 +404,9 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
                     value={splitPercent}
                     onChange={(e) => setSplitPercent(Number(e.target.value))}
                     aria-label="Geser pembanding sebelum dan sesudah"
-                    className="w-full accent-blue-700"
+                    className="w-full accent-blue-500"
                   />
-                  <span className="font-mono text-xs text-slate-500 tabular-nums w-9 text-right">
+                  <span className="font-mono text-xs text-slate-300 tabular-nums w-9 text-right">
                     {splitPercent}%
                   </span>
                 </div>
@@ -405,11 +436,16 @@ export const PhotoEnhancePanel: React.FC<PhotoEnhancePanelProps> = ({ onDownload
       </div>
 
       {/* Right: Enhance Presets & Sliders */}
-      <aside className="rounded-xl border border-slate-200 bg-white p-6 space-y-6 xl:col-span-5">
+      <aside className="card-elevated p-6 space-y-6 xl:col-span-5">
         {/* Presets */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Preset Enhance Instan</h2>
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                <Sparkles className="h-3.5 w-3.5" />
+              </div>
+              <h2 className="text-sm font-semibold text-slate-900">Preset Enhance Instan</h2>
+            </div>
             <button
               type="button"
               onClick={resetAdjustments}

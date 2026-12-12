@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  CheckCircle2,
+  CircleDashed,
   Download,
   Grid,
   LayoutGrid,
@@ -12,6 +14,7 @@ import { ImageOutputFormat } from '../types';
 import { createId, formatBytes } from '../utils/format';
 
 const SAMPLE_IMAGE_URL = '/src/assets/images/sample_studio_photo_1795887848370.jpg';
+const MAX_COLLAGE_SLOTS = 9;
 
 type GridMode = 'collage' | 'splitter';
 
@@ -25,9 +28,10 @@ type CollageTemplateId =
   | '3x3';
 
 type CanvasRatioId = '1:1' | '4:5' | '16:9' | '9:16' | '3:4';
+type PhotoFitMode = 'cover' | 'contain';
 
 interface SlotBox {
-  x: number; // 0..1 normalized
+  x: number;
   y: number;
   w: number;
   h: number;
@@ -107,10 +111,10 @@ const COLLAGE_TEMPLATES: CollageTemplate[] = [
 ];
 
 const CANVAS_RATIOS: { id: CanvasRatioId; label: string; width: number; height: number }[] = [
-  { id: '1:1', label: '1:1 Persegi (1600×1600)', width: 1600, height: 1600 },
-  { id: '4:5', label: '4:5 Feed IG (1440×1800)', width: 1440, height: 1800 },
-  { id: '3:4', label: '3:4 Potret (1500×2000)', width: 1500, height: 2000 },
-  { id: '16:9', label: '16:9 Slide (1920×1080)', width: 1920, height: 1080 },
+  { id: '1:1', label: '1:1 Persegi (1200×1200)', width: 1200, height: 1200 },
+  { id: '4:5', label: '4:5 Feed IG (1200×1500)', width: 1200, height: 1500 },
+  { id: '3:4', label: '3:4 Potret (1200×1600)', width: 1200, height: 1600 },
+  { id: '16:9', label: '16:9 Slide (1600×900)', width: 1600, height: 900 },
   { id: '9:16', label: '9:16 Story/Reels (1080×1920)', width: 1080, height: 1920 },
 ];
 
@@ -124,12 +128,20 @@ const BG_PRESETS = [
 interface GridSlotImage {
   id: string;
   name: string;
-  url: string;
+  dataUrl: string;
   width: number;
   height: number;
+  imgEl: HTMLImageElement;
+}
+
+interface SplitTileItem {
+  index: number;
+  dataUrl: string;
+  blob: Blob;
 }
 
 interface PhotoGridPanelProps {
+  isActive?: boolean;
   onDownloadReady?: (action: { label: string; onClick: () => void } | null) => void;
 }
 
@@ -172,32 +184,183 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-function loadImgElement(url: string): Promise<HTMLImageElement> {
+function fileToDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
-    const el = new Image();
-    el.crossOrigin = 'anonymous';
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Gagal memuat gambar'));
-    el.src = url;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Gagal membaca data gambar.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.readAsDataURL(file);
   });
 }
 
-export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady }) => {
+function loadImgElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const el = new Image();
+    if (/^https?:\/\//i.test(src)) {
+      el.crossOrigin = 'anonymous';
+    }
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Format gambar tidak didukung oleh browser.'));
+    el.src = src;
+  });
+}
+
+async function decodeFileToSlot(file: Blob, name: string): Promise<GridSlotImage> {
+  const dataUrl = await fileToDataUrl(file);
+  const imgEl = await loadImgElement(dataUrl);
+  return {
+    id: createId('gslot'),
+    name,
+    dataUrl,
+    width: imgEl.naturalWidth || 0,
+    height: imgEl.naturalHeight || 0,
+    imgEl,
+  };
+}
+
+function drawCollageOntoCanvas(
+  canvas: HTMLCanvasElement,
+  options: {
+    width: number;
+    height: number;
+    template: CollageTemplate;
+    slots: (GridSlotImage | null)[];
+    gapPx: number;
+    paddingPx: number;
+    radiusPx: number;
+    bgColor: string;
+    fitMode: PhotoFitMode;
+    scaleRatio?: number;
+  }
+) {
+  const {
+    width,
+    height,
+    template,
+    slots,
+    gapPx,
+    paddingPx,
+    radiusPx,
+    bgColor,
+    fitMode,
+    scaleRatio = 1,
+  } = options;
+
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, width, height);
+
+  const scaledPadding = Math.round(paddingPx * scaleRatio);
+  const scaledGap = Math.round(gapPx * scaleRatio);
+  const scaledRadius = Math.round(radiusPx * scaleRatio);
+
+  const innerW = Math.max(80, width - scaledPadding * 2);
+  const innerH = Math.max(80, height - scaledPadding * 2);
+
+  template.slots.forEach((slot, idx) => {
+    const halfGap = scaledGap / 2;
+    const leftEdge = slot.x <= 0.001 ? 0 : halfGap;
+    const rightEdge = slot.x + slot.w >= 0.999 ? 0 : halfGap;
+    const topEdge = slot.y <= 0.001 ? 0 : halfGap;
+    const bottomEdge = slot.y + slot.h >= 0.999 ? 0 : halfGap;
+
+    const dx = Math.round(scaledPadding + slot.x * innerW + leftEdge);
+    const dy = Math.round(scaledPadding + slot.y * innerH + topEdge);
+    const dw = Math.max(16, Math.round(slot.w * innerW - leftEdge - rightEdge));
+    const dh = Math.max(16, Math.round(slot.h * innerH - topEdge - bottomEdge));
+
+    const item = slots[idx];
+    const imgEl = item?.imgEl;
+
+    ctx.save();
+    drawRoundedRectPath(ctx, dx, dy, dw, dh, scaledRadius);
+    ctx.clip();
+
+    if (imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
+      const boxRatio = dw / dh;
+
+      if (fitMode === 'contain') {
+        ctx.fillStyle = bgColor === '#0f172a' ? '#1e293b' : '#f1f5f9';
+        ctx.fillRect(dx, dy, dw, dh);
+        let drawW = dw;
+        let drawH = dh;
+        if (imgRatio > boxRatio) {
+          drawW = dw;
+          drawH = dw / imgRatio;
+        } else {
+          drawH = dh;
+          drawW = dh * imgRatio;
+        }
+        const ox = dx + (dw - drawW) / 2;
+        const oy = dy + (dh - drawH) / 2;
+        ctx.drawImage(imgEl, 0, 0, imgEl.naturalWidth, imgEl.naturalHeight, ox, oy, drawW, drawH);
+      } else {
+        let sx = 0;
+        let sy = 0;
+        let sw = imgEl.naturalWidth;
+        let sh = imgEl.naturalHeight;
+
+        if (imgRatio > boxRatio) {
+          sw = Math.round(imgEl.naturalHeight * boxRatio);
+          sx = Math.round((imgEl.naturalWidth - sw) / 2);
+        } else {
+          sh = Math.round(imgEl.naturalWidth / boxRatio);
+          sy = Math.round((imgEl.naturalHeight - sh) / 2);
+        }
+        ctx.drawImage(imgEl, sx, sy, sw, sh, dx, dy, dw, dh);
+      }
+    } else {
+      ctx.fillStyle = bgColor === '#0f172a' ? '#1e293b' : '#e2e8f0';
+      ctx.fillRect(dx, dy, dw, dh);
+      ctx.fillStyle = bgColor === '#0f172a' ? '#94a3b8' : '#64748b';
+      ctx.font = `600 ${Math.max(16, Math.round(28 * scaleRatio))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Foto ${idx + 1}`, dx + dw / 2, dy + dh / 2);
+    }
+
+    ctx.restore();
+  });
+}
+
+export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({
+  isActive = true,
+  onDownloadReady,
+}) => {
   const [gridMode, setGridMode] = useState<GridMode>('collage');
 
-  // --- Mode A: Kolase Grid State ---
+  // --- Mode A: Kolase Grid State (Always preserves up to 9 slots across template switches) ---
   const [templateId, setTemplateId] = useState<CollageTemplateId>('2x2');
   const [ratioId, setRatioId] = useState<CanvasRatioId>('1:1');
-  const [gapPx, setGapPx] = useState<number>(18);
-  const [paddingPx, setPaddingPx] = useState<number>(24);
-  const [radiusPx, setRadiusPx] = useState<number>(16);
+  const [exportScale, setExportScale] = useState<1 | 1.5>(1);
+  const [fitMode, setFitMode] = useState<PhotoFitMode>('cover');
+  const [gapPx, setGapPx] = useState<number>(16);
+  const [paddingPx, setPaddingPx] = useState<number>(20);
+  const [radiusPx, setRadiusPx] = useState<number>(14);
   const [bgColor, setBgColor] = useState<string>('#ffffff');
   const [outputFormat, setOutputFormat] = useState<ImageOutputFormat>('image/jpeg');
-  const [slotImages, setSlotImages] = useState<(GridSlotImage | null)[]>([null, null, null, null]);
-  const [collagePreviewUrl, setCollagePreviewUrl] = useState<string | null>(null);
-  const [collageBlob, setCollageBlob] = useState<Blob | null>(null);
-  const [isRenderingCollage, setIsRenderingCollage] = useState(false);
+  const [slotPool, setSlotPool] = useState<(GridSlotImage | null)[]>(() =>
+    Array.from({ length: MAX_COLLAGE_SLOTS }, () => null)
+  );
+  const [collageEstimatedBytes, setCollageEstimatedBytes] = useState<number | null>(null);
+  const [isExportingCollage, setIsExportingCollage] = useState(false);
+  const [gridError, setGridError] = useState<string | null>(null);
 
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const multiUploadRef = useRef<HTMLInputElement | null>(null);
   const singleSlotInputRef = useRef<HTMLInputElement | null>(null);
   const targetSlotIndexRef = useRef<number>(0);
@@ -206,7 +369,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
   const [splitPhoto, setSplitPhoto] = useState<GridSlotImage | null>(null);
   const [splitCols, setSplitCols] = useState<2 | 3>(3);
   const [splitRows, setSplitRows] = useState<1 | 2 | 3>(3);
-  const [splitTiles, setSplitTiles] = useState<{ index: number; url: string; blob: Blob }[]>([]);
+  const [splitTiles, setSplitTiles] = useState<SplitTileItem[]>([]);
   const [isSplitting, setIsSplitting] = useState(false);
   const splitInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -220,123 +383,110 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
     [ratioId]
   );
 
-  // Ensure slotImages length matches activeTemplate.slots.length
-  useEffect(() => {
-    setSlotImages((prev) => {
-      const targetLen = activeTemplate.slots.length;
-      if (prev.length === targetLen) return prev;
-      const next: (GridSlotImage | null)[] = Array.from({ length: targetLen }, (_, idx) => {
-        return prev[idx] || null;
-      });
-      return next;
-    });
-  }, [activeTemplate.slots.length]);
+  const visibleSlots = useMemo(
+    () => slotPool.slice(0, activeTemplate.slots.length),
+    [slotPool, activeTemplate.slots.length]
+  );
 
-  // Render collage preview whenever layout/photos change
+  const filledSlotCount = useMemo(
+    () => visibleSlots.filter(Boolean).length,
+    [visibleSlots]
+  );
+
+  const totalUploadedCount = useMemo(
+    () => slotPool.filter(Boolean).length,
+    [slotPool]
+  );
+
+  const exportWidth = Math.round(activeRatio.width * exportScale);
+  const exportHeight = Math.round(activeRatio.height * exportScale);
+
+  // Draw live preview directly onto visible <canvas> synchronously (zero URL revocation races)
   useEffect(() => {
     if (gridMode !== 'collage') return;
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+
+    const previewScale = 0.65;
+    const prevW = Math.round(activeRatio.width * previewScale);
+    const prevH = Math.round(activeRatio.height * previewScale);
+
+    drawCollageOntoCanvas(canvas, {
+      width: prevW,
+      height: prevH,
+      template: activeTemplate,
+      slots: visibleSlots,
+      gapPx,
+      paddingPx,
+      radiusPx,
+      bgColor,
+      fitMode,
+      scaleRatio: previewScale,
+    });
+  }, [
+    gridMode,
+    activeTemplate,
+    activeRatio,
+    visibleSlots,
+    gapPx,
+    paddingPx,
+    radiusPx,
+    bgColor,
+    fitMode,
+  ]);
+
+  // Estimate exported file size asynchronously without affecting live preview canvas
+  useEffect(() => {
+    if (gridMode !== 'collage' || filledSlotCount === 0) {
+      setCollageEstimatedBytes(null);
+      return;
+    }
     let cancelled = false;
-
-    const renderCollage = async () => {
-      setIsRenderingCollage(true);
+    const timer = window.setTimeout(async () => {
       try {
-        const canvas = document.createElement('canvas');
-        canvas.width = activeRatio.width;
-        canvas.height = activeRatio.height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        ctx.fillStyle = bgColor;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        const innerW = Math.max(100, canvas.width - paddingPx * 2);
-        const innerH = Math.max(100, canvas.height - paddingPx * 2);
-
-        const loadedEls = await Promise.all(
-          activeTemplate.slots.map(async (_slot, idx) => {
-            const item = slotImages[idx];
-            if (!item) return null;
-            try {
-              return await loadImgElement(item.url);
-            } catch {
-              return null;
-            }
-          })
-        );
-
-        if (cancelled) return;
-
-        activeTemplate.slots.forEach((slot, idx) => {
-          const halfGap = gapPx / 2;
-          const leftEdge = slot.x <= 0.001 ? 0 : halfGap;
-          const rightEdge = slot.x + slot.w >= 0.999 ? 0 : halfGap;
-          const topEdge = slot.y <= 0.001 ? 0 : halfGap;
-          const bottomEdge = slot.y + slot.h >= 0.999 ? 0 : halfGap;
-
-          const dx = Math.round(paddingPx + slot.x * innerW + leftEdge);
-          const dy = Math.round(paddingPx + slot.y * innerH + topEdge);
-          const dw = Math.max(20, Math.round(slot.w * innerW - leftEdge - rightEdge));
-          const dh = Math.max(20, Math.round(slot.h * innerH - topEdge - bottomEdge));
-
-          const imgEl = loadedEls[idx];
-          ctx.save();
-          drawRoundedRectPath(ctx, dx, dy, dw, dh, radiusPx);
-          ctx.clip();
-
-          if (imgEl) {
-            // Cover fit centered
-            const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
-            const boxRatio = dw / dh;
-            let sx = 0;
-            let sy = 0;
-            let sw = imgEl.naturalWidth;
-            let sh = imgEl.naturalHeight;
-
-            if (imgRatio > boxRatio) {
-              sw = Math.round(imgEl.naturalHeight * boxRatio);
-              sx = Math.round((imgEl.naturalWidth - sw) / 2);
-            } else {
-              sh = Math.round(imgEl.naturalWidth / boxRatio);
-              sy = Math.round((imgEl.naturalHeight - sh) / 2);
-            }
-
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(imgEl, sx, sy, sw, sh, dx, dy, dw, dh);
-          } else {
-            // Clean empty slot placeholder on canvas
-            ctx.fillStyle = bgColor === '#0f172a' ? '#1e293b' : '#e2e8f0';
-            ctx.fillRect(dx, dy, dw, dh);
-            ctx.fillStyle = bgColor === '#0f172a' ? '#94a3b8' : '#64748b';
-            ctx.font = '600 34px "Plus Jakarta Sans", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(`Foto ${idx + 1}`, dx + dw / 2, dy + dh / 2);
-          }
-          ctx.restore();
+        const offscreen = document.createElement('canvas');
+        drawCollageOntoCanvas(offscreen, {
+          width: exportWidth,
+          height: exportHeight,
+          template: activeTemplate,
+          slots: visibleSlots,
+          gapPx,
+          paddingPx,
+          radiusPx,
+          bgColor,
+          fitMode,
+          scaleRatio: exportScale,
         });
-
         const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, outputFormat, outputFormat === 'image/png' ? undefined : 0.92)
+          offscreen.toBlob(resolve, outputFormat, outputFormat === 'image/png' ? undefined : 0.92)
         );
-        if (!blob || cancelled) return;
-        const url = URL.createObjectURL(blob);
-        setCollagePreviewUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-        setCollageBlob(blob);
-      } finally {
-        if (!cancelled) setIsRenderingCollage(false);
+        if (!cancelled && blob) {
+          setCollageEstimatedBytes(blob.size);
+        }
+      } catch {
+        // Ignore silent size estimate errors
       }
-    };
+    }, 220);
 
-    const timer = window.setTimeout(renderCollage, 90);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [gridMode, activeTemplate, activeRatio, gapPx, paddingPx, radiusPx, bgColor, outputFormat, slotImages]);
+  }, [
+    gridMode,
+    filledSlotCount,
+    activeTemplate,
+    visibleSlots,
+    exportWidth,
+    exportHeight,
+    exportScale,
+    gapPx,
+    paddingPx,
+    radiusPx,
+    bgColor,
+    fitMode,
+    outputFormat,
+  ]);
 
   // Render Splitter tiles whenever splitPhoto / splitCols / splitRows change
   useEffect(() => {
@@ -348,11 +498,13 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
 
     const buildSlices = async () => {
       setIsSplitting(true);
+      setGridError(null);
       try {
-        const imgEl = await loadImgElement(splitPhoto.url);
-        if (cancelled) return;
+        const imgEl = splitPhoto.imgEl;
+        if (!imgEl || imgEl.naturalWidth === 0) {
+          throw new Error('Gambar sumber tidak valid.');
+        }
 
-        // Crop center to match splitCols : splitRows ratio so each tile is a clean 1:1 square (IG Grid!)
         const targetRatio = splitCols / splitRows;
         const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
         let sx = 0;
@@ -368,7 +520,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
         }
 
         const tileSize = Math.max(400, Math.min(1080, Math.round(sw / splitCols)));
-        const nextTiles: { index: number; url: string; blob: Blob }[] = [];
+        const nextTiles: SplitTileItem[] = [];
 
         const cellSrcW = sw / splitCols;
         const cellSrcH = sh / splitRows;
@@ -393,26 +545,29 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
               tileSize,
               tileSize
             );
+            const dataUrl = tileCanvas.toDataURL(
+              outputFormat,
+              outputFormat === 'image/png' ? undefined : 0.94
+            );
             const blob = await new Promise<Blob | null>((res) =>
               tileCanvas.toBlob(res, outputFormat, outputFormat === 'image/png' ? undefined : 0.94)
             );
             if (!blob) continue;
             nextTiles.push({
               index: r * splitCols + c + 1,
-              url: URL.createObjectURL(blob),
+              dataUrl,
               blob,
             });
           }
         }
 
-        if (cancelled) {
-          nextTiles.forEach((t) => URL.revokeObjectURL(t.url));
-          return;
+        if (!cancelled) {
+          setSplitTiles(nextTiles);
         }
-        setSplitTiles((prev) => {
-          prev.forEach((t) => URL.revokeObjectURL(t.url));
-          return nextTiles;
-        });
+      } catch (err) {
+        if (!cancelled) {
+          setGridError(err instanceof Error ? err.message : 'Gagal memotong grid foto.');
+        }
       } finally {
         if (!cancelled) setIsSplitting(false);
       }
@@ -426,31 +581,36 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
 
   const handleMultiUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    setGridError(null);
     const loaded: GridSlotImage[] = [];
     for (const file of Array.from(files)) {
       if (!file.type.startsWith('image/')) continue;
-      const url = URL.createObjectURL(file);
-      const img = await loadImgElement(url).catch(() => null);
-      loaded.push({
-        id: createId('gslot'),
-        name: file.name,
-        url,
-        width: img?.naturalWidth || 0,
-        height: img?.naturalHeight || 0,
-      });
+      try {
+        const decoded = await decodeFileToSlot(file, file.name);
+        loaded.push(decoded);
+      } catch {
+        setGridError(`File "${file.name}" gagal dibaca. Gunakan format JPG, PNG, atau WebP.`);
+      }
     }
     if (loaded.length === 0) return;
 
-    setSlotImages((prev) => {
+    const activeCount = activeTemplate.slots.length;
+    setSlotPool((prev) => {
       const copy = [...prev];
       let cursor = 0;
-      // Fill empty slots first, then overwrite from start
-      for (let i = 0; i < copy.length && cursor < loaded.length; i++) {
+      // Fill empty active slots first
+      for (let i = 0; i < activeCount && cursor < loaded.length; i++) {
         if (!copy[i]) {
           copy[i] = loaded[cursor++];
         }
       }
-      for (let i = 0; i < copy.length && cursor < loaded.length; i++) {
+      // Then fill remaining slots up to MAX_COLLAGE_SLOTS or replace from 0
+      for (let i = 0; i < MAX_COLLAGE_SLOTS && cursor < loaded.length; i++) {
+        if (!copy[i]) {
+          copy[i] = loaded[cursor++];
+        }
+      }
+      for (let i = 0; i < activeCount && cursor < loaded.length; i++) {
         copy[i] = loaded[cursor++];
       }
       return copy;
@@ -460,28 +620,23 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
   const handleReplaceSingleSlot = async (files: FileList | null) => {
     if (!files || !files[0]) return;
     const file = files[0];
-    if (!file.type.startsWith('image/')) return;
-    const url = URL.createObjectURL(file);
-    const img = await loadImgElement(url).catch(() => null);
-    const idx = targetSlotIndexRef.current;
-    setSlotImages((prev) =>
-      prev.map((item, i) =>
-        i === idx
-          ? {
-              id: createId('gslot'),
-              name: file.name,
-              url,
-              width: img?.naturalWidth || 0,
-              height: img?.naturalHeight || 0,
-            }
-          : item
-      )
-    );
+    if (!file.type.startsWith('image/')) {
+      setGridError('Pilih file gambar JPG, PNG, atau WebP.');
+      return;
+    }
+    setGridError(null);
+    try {
+      const decoded = await decodeFileToSlot(file, file.name);
+      const idx = targetSlotIndexRef.current;
+      setSlotPool((prev) => prev.map((item, i) => (i === idx ? decoded : item)));
+    } catch {
+      setGridError(`Gambar "${file.name}" tidak dapat dimuat.`);
+    }
   };
 
   const swapSlots = (idxA: number, idxB: number) => {
-    setSlotImages((prev) => {
-      if (idxB < 0 || idxB >= prev.length) return prev;
+    setSlotPool((prev) => {
+      if (idxB < 0 || idxB >= activeTemplate.slots.length) return prev;
       const copy = [...prev];
       const temp = copy[idxA];
       copy[idxA] = copy[idxB];
@@ -491,71 +646,102 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
   };
 
   const handleLoadSampleIntoCollage = async () => {
-    const resp = await fetch(SAMPLE_IMAGE_URL);
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    const img = await loadImgElement(url).catch(() => null);
-    setSlotImages((prev) =>
-      prev.map((existing, idx) =>
-        existing
-          ? existing
-          : {
-              id: createId(`gs_${idx}`),
-              name: `foto-contoh-${idx + 1}.jpg`,
-              url,
-              width: img?.naturalWidth || 1200,
-              height: img?.naturalHeight || 900,
-            }
-      )
-    );
+    setGridError(null);
+    try {
+      const resp = await fetch(SAMPLE_IMAGE_URL);
+      const blob = await resp.blob();
+      const decoded = await decodeFileToSlot(blob, 'foto-contoh.jpg');
+      setSlotPool((prev) =>
+        prev.map((existing, idx) =>
+          idx < activeTemplate.slots.length && !existing
+            ? { ...decoded, id: createId(`gs_${idx}`), name: `foto-contoh-${idx + 1}.jpg` }
+            : existing
+        )
+      );
+    } catch {
+      setGridError('Gagal memuat foto contoh.');
+    }
   };
 
   const handleSelectSplitFile = async (files: FileList | null) => {
     if (!files || !files[0]) return;
     const file = files[0];
-    if (!file.type.startsWith('image/')) return;
-    const url = URL.createObjectURL(file);
-    const img = await loadImgElement(url).catch(() => null);
-    setSplitPhoto({
-      id: createId('splitimg'),
-      name: file.name,
-      url,
-      width: img?.naturalWidth || 0,
-      height: img?.naturalHeight || 0,
-    });
+    if (!file.type.startsWith('image/')) {
+      setGridError('Pilih file gambar JPG, PNG, atau WebP.');
+      return;
+    }
+    setGridError(null);
+    try {
+      const decoded = await decodeFileToSlot(file, file.name);
+      setSplitPhoto(decoded);
+    } catch {
+      setGridError(`Gambar "${file.name}" tidak dapat dibaca.`);
+    }
   };
 
   const handleLoadSampleSplit = async () => {
-    const resp = await fetch(SAMPLE_IMAGE_URL);
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    const img = await loadImgElement(url).catch(() => null);
-    setSplitPhoto({
-      id: createId('splitsample'),
-      name: 'foto-kafe-jakarta.jpg',
-      url,
-      width: img?.naturalWidth || 1200,
-      height: img?.naturalHeight || 900,
-    });
+    setGridError(null);
+    try {
+      const resp = await fetch(SAMPLE_IMAGE_URL);
+      const blob = await resp.blob();
+      const decoded = await decodeFileToSlot(blob, 'foto-kafe-jakarta.jpg');
+      setSplitPhoto(decoded);
+    } catch {
+      setGridError('Gagal memuat foto contoh.');
+    }
   };
 
-  const handleDownloadCollage = () => {
-    if (!collageBlob) return;
-    triggerDownload(collageBlob, `kolase-grid-beresin.${getExt(outputFormat)}`);
-  };
+  const handleDownloadCollage = useCallback(async () => {
+    if (filledSlotCount === 0) return;
+    setIsExportingCollage(true);
+    try {
+      const outCanvas = document.createElement('canvas');
+      drawCollageOntoCanvas(outCanvas, {
+        width: exportWidth,
+        height: exportHeight,
+        template: activeTemplate,
+        slots: visibleSlots,
+        gapPx,
+        paddingPx,
+        radiusPx,
+        bgColor,
+        fitMode,
+        scaleRatio: exportScale,
+      });
+      const blob = await new Promise<Blob | null>((resolve) =>
+        outCanvas.toBlob(resolve, outputFormat, outputFormat === 'image/png' ? undefined : 0.93)
+      );
+      if (blob) {
+        triggerDownload(blob, `kolase-grid-beresin.${getExt(outputFormat)}`);
+      }
+    } finally {
+      setIsExportingCollage(false);
+    }
+  }, [
+    filledSlotCount,
+    exportWidth,
+    exportHeight,
+    activeTemplate,
+    visibleSlots,
+    gapPx,
+    paddingPx,
+    radiusPx,
+    bgColor,
+    fitMode,
+    exportScale,
+    outputFormat,
+  ]);
 
-  const handleDownloadAllSlices = () => {
+  const handleDownloadAllSlices = useCallback(() => {
     const ext = getExt(outputFormat);
     splitTiles.forEach((tile) => {
       triggerDownload(tile.blob, `grid-ig-petak-${tile.index}.${ext}`);
     });
-  };
-
-  const filledSlotCount = slotImages.filter(Boolean).length;
+  }, [outputFormat, splitTiles]);
 
   useEffect(() => {
-    if (!onDownloadReady) return;
-    if (gridMode === 'collage' && collageBlob && filledSlotCount > 0) {
+    if (!onDownloadReady || !isActive) return;
+    if (gridMode === 'collage' && filledSlotCount > 0) {
       onDownloadReady({
         label: 'Unduh Kolase Grid',
         onClick: handleDownloadCollage,
@@ -569,30 +755,47 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
       onDownloadReady(null);
     }
     return () => onDownloadReady(null);
-  }, [gridMode, collageBlob, filledSlotCount, splitTiles, outputFormat, onDownloadReady]);
+  }, [
+    isActive,
+    gridMode,
+    filledSlotCount,
+    splitTiles.length,
+    handleDownloadCollage,
+    handleDownloadAllSlices,
+    onDownloadReady,
+  ]);
 
   return (
     <div className="space-y-5">
       {/* Sub-mode Toggle: Kolase Grid vs Potong Grid IG */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3.5">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">
-            {gridMode === 'collage'
-              ? 'Kolase Grid Foto (Gabung Banyak Foto)'
-              : 'Potong Grid Feed Instagram (Pecah 1 Foto Jadi Petak)'}
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {gridMode === 'collage'
-              ? 'Susun beberapa foto menjadi satu gambar rapi dengan jarak, sudut, dan rasio pilihan.'
-              : 'Potong 1 foto menjadi beberapa petak 1:1 siap unggah berurutan di profil Instagram.'}
-          </p>
+      <div className="card-elevated flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0">
+            {gridMode === 'collage' ? (
+              <LayoutGrid className="h-4 w-4" />
+            ) : (
+              <Scissors className="h-4 w-4" />
+            )}
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              {gridMode === 'collage'
+                ? 'Kolase Grid Foto (Gabung Banyak Foto)'
+                : 'Potong Grid Feed Instagram (Pecah 1 Foto Jadi Petak)'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {gridMode === 'collage'
+                ? 'Foto tetap tersimpan saat kamu berganti tata letak, rasio, jarak, atau warna bingkai.'
+                : 'Potong 1 foto menjadi beberapa petak 1:1 siap unggah berurutan di profil Instagram.'}
+            </p>
+          </div>
         </div>
 
         <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => setGridMode('collage')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               gridMode === 'collage'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -604,7 +807,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
           <button
             type="button"
             onClick={() => setGridMode('splitter')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               gridMode === 'splitter'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -616,6 +819,12 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
         </div>
       </div>
 
+      {gridError && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+          {gridError}
+        </p>
+      )}
+
       {/* ================= MODE A: KOLASE GRID ================= */}
       {gridMode === 'collage' && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
@@ -625,27 +834,50 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
             accept="image/*"
             multiple
             className="hidden"
-            onChange={(e) => handleMultiUpload(e.target.files)}
+            onChange={(e) => {
+              handleMultiUpload(e.target.files);
+              e.target.value = '';
+            }}
           />
           <input
             ref={singleSlotInputRef}
             type="file"
             accept="image/*"
             className="hidden"
-            onChange={(e) => handleReplaceSingleSlot(e.target.files)}
+            onChange={(e) => {
+              handleReplaceSingleSlot(e.target.files);
+              e.target.value = '';
+            }}
           />
 
           {/* Left: Live Collage Canvas Preview */}
-          <section className="rounded-xl border border-slate-200 bg-white overflow-hidden xl:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+          <section className="card-elevated overflow-hidden xl:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
-                <p className="text-sm font-medium text-slate-900">
-                  Pratinjau Kolase ({activeTemplate.label})
-                </p>
-                <p className="font-mono text-xs text-slate-500 tabular-nums">
-                  {activeRatio.width}×{activeRatio.height} px · {filledSlotCount}/
-                  {activeTemplate.slots.length} slot terisi
-                  {collageBlob && ` · ${formatBytes(collageBlob.size)}`}
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Pratinjau Kolase ({activeTemplate.label})
+                  </p>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      filledSlotCount === activeTemplate.slots.length
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                        : 'bg-blue-50 text-blue-700 border border-blue-200/70'
+                    }`}
+                  >
+                    {filledSlotCount === activeTemplate.slots.length ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <CircleDashed className="h-3 w-3" />
+                    )}
+                    <span>
+                      {filledSlotCount}/{activeTemplate.slots.length} Slot Terisi
+                    </span>
+                  </span>
+                </div>
+                <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
+                  {exportWidth}×{exportHeight} px
+                  {collageEstimatedBytes !== null && ` · ~${formatBytes(collageEstimatedBytes)}`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -668,44 +900,38 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                 )}
                 <button
                   type="button"
-                  disabled={!collageBlob || filledSlotCount === 0}
+                  disabled={filledSlotCount === 0 || isExportingCollage}
                   onClick={handleDownloadCollage}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-40 whitespace-nowrap"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Unduh Kolase</span>
+                  <span>{isExportingCollage ? 'Menyiapkan...' : 'Unduh Kolase'}</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex min-h-[380px] items-center justify-center bg-slate-100/80 p-6">
-              {collagePreviewUrl ? (
-                <img
-                  src={collagePreviewUrl}
-                  alt="Pratinjau Kolase Grid Foto"
-                  referrerPolicy="no-referrer"
-                  className={`max-h-[480px] max-w-full rounded-lg object-contain shadow-sm transition-opacity ${
-                    isRenderingCollage ? 'opacity-70' : 'opacity-100'
-                  }`}
-                />
-              ) : (
-                <p className="text-xs text-slate-500">Menyiapkan kanvas grid...</p>
-              )}
+            {/* Studio Mat Canvas Stage */}
+            <div className="studio-mat flex min-h-[390px] items-center justify-center p-6">
+              <canvas
+                ref={previewCanvasRef}
+                aria-label="Pratinjau langsung kolase grid foto"
+                className="max-h-[470px] max-w-full h-auto w-auto rounded-md shadow-lg"
+              />
             </div>
 
             {/* Slot Manager Strip */}
-            <div className="border-t border-slate-100 p-4 space-y-2">
-              <div className="flex items-center justify-between">
+            <div className="border-t border-slate-100 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-slate-600">
-                  Isi & Urutan Slot Foto (klik Ganti/Isi atau tukar posisi)
+                  Isi & Urutan Slot Foto ({totalUploadedCount} foto tersimpan)
                 </p>
-                {filledSlotCount > 0 && (
+                {totalUploadedCount > 0 && (
                   <button
                     type="button"
                     onClick={() =>
-                      setSlotImages(Array.from({ length: activeTemplate.slots.length }, () => null))
+                      setSlotPool(Array.from({ length: MAX_COLLAGE_SLOTS }, () => null))
                     }
-                    className="text-xs text-slate-500 hover:text-red-600"
+                    className="text-xs font-medium text-slate-500 hover:text-red-600"
                   >
                     Kosongkan Semua
                   </button>
@@ -713,7 +939,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {slotImages.map((slot, idx) => (
+                {visibleSlots.map((slot, idx) => (
                   <div
                     key={idx}
                     className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2"
@@ -721,13 +947,13 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                     <div className="flex items-center gap-2.5 min-w-0">
                       {slot ? (
                         <img
-                          src={slot.url}
+                          src={slot.dataUrl}
                           alt={slot.name}
                           referrerPolicy="no-referrer"
-                          className="h-8 w-8 rounded object-cover shrink-0 border border-slate-200"
+                          className="h-9 w-9 rounded object-cover shrink-0 border border-slate-200"
                         />
                       ) : (
-                        <div className="flex h-8 w-8 items-center justify-center rounded bg-slate-200 text-xs font-semibold text-slate-600 shrink-0">
+                        <div className="flex h-9 w-9 items-center justify-center rounded bg-slate-200 text-xs font-semibold text-slate-600 shrink-0">
                           {idx + 1}
                         </div>
                       )}
@@ -735,6 +961,11 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                         <p className="truncate text-xs font-medium text-slate-800">
                           {slot ? slot.name : `Slot Foto ${idx + 1} (Kosong)`}
                         </p>
+                        {slot && (
+                          <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                            {slot.width}×{slot.height} px
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -744,11 +975,11 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                           targetSlotIndexRef.current = idx;
                           singleSlotInputRef.current?.click();
                         }}
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                        className="rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                       >
                         {slot ? 'Ganti' : 'Pilih'}
                       </button>
-                      {idx < slotImages.length - 1 && (
+                      {idx < visibleSlots.length - 1 && (
                         <button
                           type="button"
                           onClick={() => swapSlots(idx, idx + 1)}
@@ -763,7 +994,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                         <button
                           type="button"
                           onClick={() =>
-                            setSlotImages((prev) => prev.map((x, i) => (i === idx ? null : x)))
+                            setSlotPool((prev) => prev.map((x, i) => (i === idx ? null : x)))
                           }
                           aria-label={`Kosongkan slot ${idx + 1}`}
                           className="rounded p-1 text-slate-400 hover:text-red-600"
@@ -779,9 +1010,14 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
           </section>
 
           {/* Right: Grid Layout & Style Controls */}
-          <aside className="rounded-xl border border-slate-200 bg-white p-6 space-y-5 xl:col-span-5">
+          <aside className="card-elevated p-6 space-y-5 xl:col-span-5">
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900">1. Pilih Tata Letak Grid</h3>
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                  1
+                </span>
+                <h3 className="text-sm font-semibold text-slate-900">Pilih Tata Letak Grid</h3>
+              </div>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {COLLAGE_TEMPLATES.map((tpl) => (
                   <button
@@ -790,7 +1026,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                     onClick={() => setTemplateId(tpl.id)}
                     className={`flex flex-col items-center gap-1.5 rounded-lg border p-2.5 transition-colors ${
                       templateId === tpl.id
-                        ? 'border-blue-700 bg-blue-50/60 text-blue-900'
+                        ? 'border-blue-700 bg-blue-50/70 text-blue-900'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
@@ -804,7 +1040,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                           height={Math.max(2, s.h * 34 - 2)}
                           rx={1.5}
                           className={
-                            templateId === tpl.id ? 'fill-blue-600/80' : 'fill-slate-300'
+                            templateId === tpl.id ? 'fill-blue-600/85' : 'fill-slate-300'
                           }
                         />
                       ))}
@@ -816,22 +1052,73 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
             </div>
 
             <div className="pt-4 border-t border-slate-100 space-y-4">
-              <h3 className="text-sm font-semibold text-slate-900">2. Rasio, Jarak & Bingkai</h3>
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 font-mono text-xs font-bold text-blue-700">
+                  2
+                </span>
+                <h3 className="text-sm font-semibold text-slate-900">Rasio, Ukuran & Bingkai</h3>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                    Rasio Kanvas
+                  </label>
+                  <select
+                    value={ratioId}
+                    onChange={(e) => setRatioId(e.target.value as CanvasRatioId)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  >
+                    {CANVAS_RATIOS.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                    Resolusi Output
+                  </label>
+                  <select
+                    value={exportScale}
+                    onChange={(e) => setExportScale(Number(e.target.value) as 1 | 1.5)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  >
+                    <option value={1}>Standar (Cepat · 1×)</option>
+                    <option value={1.5}>Tajam HD (1.5×)</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                  Ukuran & Rasio Kanvas
+                  Penyesuaian Foto di Dalam Kotak
                 </label>
-                <select
-                  value={ratioId}
-                  onChange={(e) => setRatioId(e.target.value as CanvasRatioId)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
-                >
-                  {CANVAS_RATIOS.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFitMode('cover')}
+                    className={`rounded-lg border py-1.5 text-xs font-medium transition-colors ${
+                      fitMode === 'cover'
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    Penuh Rapi (Cover)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFitMode('contain')}
+                    className={`rounded-lg border py-1.5 text-xs font-medium transition-colors ${
+                      fitMode === 'contain'
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    Foto Utuh (Contain)
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -955,10 +1242,13 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
             type="file"
             accept="image/*"
             className="hidden"
-            onChange={(e) => handleSelectSplitFile(e.target.files)}
+            onChange={(e) => {
+              handleSelectSplitFile(e.target.files);
+              e.target.value = '';
+            }}
           />
 
-          <section className="rounded-xl border border-slate-200 bg-white overflow-hidden xl:col-span-7">
+          <section className="card-elevated overflow-hidden xl:col-span-7">
             {!splitPhoto ? (
               <div
                 onDragOver={(e) => e.preventDefault()}
@@ -966,15 +1256,15 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                   e.preventDefault();
                   handleSelectSplitFile(e.dataTransfer.files);
                 }}
-                className="px-6 py-16 text-center"
+                className="studio-dots px-6 py-16 text-center"
               >
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-xs">
                   <Grid className="h-6 w-6" />
                 </div>
                 <h3 className="mt-4 text-base font-semibold text-slate-900">
                   Potong 1 Foto Menjadi Grid Feed Instagram
                 </h3>
-                <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
+                <p className="mt-1.5 text-sm text-slate-500 max-w-md mx-auto">
                   Cocok untuk membuat tampilan banner 3×1, 3×2, atau 3×3 di profil Instagram dengan potongan kotak 1:1 yang presisi.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -1025,7 +1315,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                 </div>
 
                 {/* Sliced Tiles Preview Grid */}
-                <div className="bg-slate-100/80 p-6">
+                <div className="studio-mat p-6">
                   <div
                     className="mx-auto grid gap-1.5 max-w-lg"
                     style={{
@@ -1035,10 +1325,10 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                     {splitTiles.map((tile) => (
                       <div
                         key={tile.index}
-                        className="group relative aspect-square overflow-hidden rounded bg-white shadow-xs"
+                        className="group relative aspect-square overflow-hidden rounded bg-white shadow-sm"
                       >
                         <img
-                          src={tile.url}
+                          src={tile.dataUrl}
                           alt={`Petak ${tile.index}`}
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
@@ -1052,7 +1342,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                             )
                           }
                           title={`Unduh petak ${tile.index}`}
-                          className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-slate-900/80 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-900"
+                          className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-slate-900/85 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-900"
                         >
                           <span>#{tile.index}</span>
                           <Download className="h-3 w-3" />
@@ -1060,7 +1350,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                       </div>
                     ))}
                   </div>
-                  <p className="mt-3 text-center text-xs text-slate-500">
+                  <p className="mt-4 text-center text-xs text-slate-300">
                     Tips unggah IG: posting berurutan terbalik dari petak #{splitTiles.length} ke #1 agar gambar tersusun pas di profil.
                   </p>
                 </div>
@@ -1068,8 +1358,13 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
             )}
           </section>
 
-          <aside className="rounded-xl border border-slate-200 bg-white p-6 space-y-5 xl:col-span-5">
-            <h3 className="text-sm font-semibold text-slate-900">Pengaturan Potong Grid IG</h3>
+          <aside className="card-elevated p-6 space-y-5 xl:col-span-5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                <Grid className="h-3.5 w-3.5" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900">Pengaturan Potong Grid IG</h3>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {[
                 { cols: 3 as const, rows: 1 as const, label: '3×1 (3 Petak Banner)' },
@@ -1088,7 +1383,7 @@ export const PhotoGridPanel: React.FC<PhotoGridPanelProps> = ({ onDownloadReady 
                     }}
                     className={`rounded-lg border px-3 py-2.5 text-xs font-medium text-left transition-colors ${
                       active
-                        ? 'border-blue-700 bg-blue-50/60 text-blue-900'
+                        ? 'border-blue-700 bg-blue-50/70 text-blue-900'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >

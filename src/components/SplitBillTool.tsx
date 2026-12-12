@@ -1,17 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
+  Download,
   History,
+  Percent,
   Plus,
+  Receipt,
   RotateCcw,
   Save,
   Trash2,
   UserPlus,
   Users,
+  Utensils,
+  Wallet,
 } from 'lucide-react';
 import {
   BillItem,
+  BillSplitMode,
   BillState,
   DeliverySplitMode,
   DiscountMode,
@@ -38,6 +46,8 @@ function createSampleBill(): BillState {
     date: todayIsoDate(),
     payerName: 'Dina',
     paymentInfo: 'BCA 8290144210 a.n. Dina Rahmawati · GoPay 0812-3456-7890',
+    splitMode: 'detailed',
+    equalTotalAmount: 320000,
     participants: [
       { id: 'p_dina', name: 'Dina', paid: true },
       { id: 'p_bima', name: 'Bima', paid: false },
@@ -100,6 +110,8 @@ function createEmptyBill(): BillState {
     date: todayIsoDate(),
     payerName: '',
     paymentInfo: '',
+    splitMode: 'detailed',
+    equalTotalAmount: 0,
     participants: [
       { id: p1, name: 'Orang 1', paid: false },
       { id: p2, name: 'Orang 2', paid: false },
@@ -161,6 +173,8 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
     saveStorage(STORAGE_HISTORY_KEY, history);
   }, [history]);
 
+  const splitMode: BillSplitMode = bill.splitMode || 'detailed';
+
   const calculation = useMemo(() => {
     const participantMap = new Map<string, PersonCalculation>();
     bill.participants.forEach((p) => {
@@ -182,30 +196,41 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
     let unassignedSubtotal = 0;
     let totalItemsSubtotal = 0;
 
-    bill.items.forEach((item) => {
-      const lineTotal = Math.max(0, item.unitPrice) * Math.max(0, item.qty);
-      totalItemsSubtotal += lineTotal;
-      const validAssignees = item.assignedTo.filter((id) => participantMap.has(id));
-      if (validAssignees.length === 0) {
-        unassignedSubtotal += lineTotal;
-        return;
-      }
-      const perPersonShare = lineTotal / validAssignees.length;
-      validAssignees.forEach((pid) => {
-        const entry = participantMap.get(pid);
+    if (splitMode === 'equal') {
+      totalItemsSubtotal = Math.max(0, bill.equalTotalAmount || 0);
+      const count = Math.max(1, bill.participants.length);
+      const equalShare = totalItemsSubtotal / count;
+      bill.participants.forEach((p) => {
+        const entry = participantMap.get(p.id);
         if (!entry) return;
-        entry.itemsSubtotal += perPersonShare;
-        if (item.name.trim() && lineTotal > 0) {
-          entry.itemLines.push({
-            name:
-              validAssignees.length > 1
-                ? `${item.name.trim()} (1/${validAssignees.length})`
-                : item.name.trim(),
-            share: perPersonShare,
-          });
-        }
+        entry.itemsSubtotal = equalShare;
       });
-    });
+    } else {
+      bill.items.forEach((item) => {
+        const lineTotal = Math.max(0, item.unitPrice) * Math.max(0, item.qty);
+        totalItemsSubtotal += lineTotal;
+        const validAssignees = item.assignedTo.filter((id) => participantMap.has(id));
+        if (validAssignees.length === 0) {
+          unassignedSubtotal += lineTotal;
+          return;
+        }
+        const perPersonShare = lineTotal / validAssignees.length;
+        validAssignees.forEach((pid) => {
+          const entry = participantMap.get(pid);
+          if (!entry) return;
+          entry.itemsSubtotal += perPersonShare;
+          if (item.name.trim() && lineTotal > 0) {
+            entry.itemLines.push({
+              name:
+                validAssignees.length > 1
+                  ? `${item.name.trim()} (1/${validAssignees.length})`
+                  : item.name.trim(),
+              share: perPersonShare,
+            });
+          }
+        });
+      });
+    }
 
     const assignedSubtotal = Math.max(0, totalItemsSubtotal - unassignedSubtotal);
     const totalService = (totalItemsSubtotal * Math.max(0, bill.servicePercent)) / 100;
@@ -232,14 +257,16 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
 
     const people = activeParticipants.map((person) => {
       const ratio =
-        assignedSubtotal > 0
-          ? person.itemsSubtotal / assignedSubtotal
-          : 1 / participantCount;
+        splitMode === 'equal'
+          ? 1 / participantCount
+          : assignedSubtotal > 0
+            ? person.itemsSubtotal / assignedSubtotal
+            : 1 / participantCount;
 
       const serviceShare = totalService * ratio;
       const taxShare = totalTax * ratio;
       const deliveryShare =
-        bill.deliverySplitMode === 'equal'
+        splitMode === 'equal' || bill.deliverySplitMode === 'equal'
           ? totalDelivery / participantCount
           : totalDelivery * ratio;
       const discountShare = totalDiscount * ratio;
@@ -283,12 +310,14 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
       paidTotal,
       remainingTotal: Math.max(0, grandTotalRounded - paidTotal),
     };
-  }, [bill]);
+  }, [bill, splitMode]);
 
   const whatsappSummary = useMemo(() => {
     const lines: string[] = [];
     lines.push(`*${bill.title.trim() || 'Rincian Patungan'}*`);
-    lines.push(`Tanggal: ${formatDateId(bill.date)}`);
+    lines.push(
+      `Tanggal: ${formatDateId(bill.date)}${splitMode === 'equal' ? ' · Mode Bagi Rata' : ''}`
+    );
     lines.push('');
 
     calculation.people.forEach((person) => {
@@ -303,7 +332,11 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
     });
 
     lines.push('');
-    lines.push(`Subtotal Menu: ${formatRupiah(calculation.totalItemsSubtotal)}`);
+    lines.push(
+      `${splitMode === 'equal' ? 'Total Awal' : 'Subtotal Menu'}: ${formatRupiah(
+        calculation.totalItemsSubtotal
+      )}`
+    );
     if (calculation.totalService > 0) {
       lines.push(`Service (${bill.servicePercent}%): ${formatRupiah(calculation.totalService)}`);
     }
@@ -347,6 +380,206 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     }
+  };
+
+  const handleDownloadPngReceipt = () => {
+    const width = 920;
+    const padX = 56;
+    const headerH = 166;
+    const rowHeight = 68;
+    const rowsHeight = Math.max(1, calculation.people.length) * rowHeight;
+    const totalsRows =
+      2 +
+      (calculation.totalService > 0 ? 1 : 0) +
+      (calculation.totalTax > 0 ? 1 : 0) +
+      (calculation.totalDelivery > 0 ? 1 : 0) +
+      (calculation.totalDiscount > 0 ? 1 : 0);
+    const totalsHeight = totalsRows * 34 + 60;
+    const footerHeight = bill.payerName.trim() || bill.paymentInfo.trim() ? 128 : 66;
+    const totalH = headerH + 60 + rowsHeight + totalsHeight + footerHeight + 36;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = totalH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Background
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, width, totalH);
+
+    // Receipt Card
+    const cardX = 28;
+    const cardY = 24;
+    const cardW = width - cardX * 2;
+    const cardH = totalH - cardY * 2;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 20);
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Dark Header Banner inside receipt
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, headerH - 24, [20, 20, 0, 0]);
+    ctx.fill();
+
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '600 18px "DM Sans", sans-serif';
+    ctx.fillText(
+      `RINGKASAN PATUNGAN · ${splitMode === 'equal' ? 'BAGI RATA' : 'RINCIAN MENU'}`,
+      padX,
+      cardY + 42
+    );
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText((bill.title.trim() || 'Patungan Bersama').slice(0, 38), padX, cardY + 84);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 18px "DM Sans", sans-serif';
+    const paidCount = calculation.people.filter((p) => p.paid).length;
+    ctx.fillText(
+      `${formatDateId(bill.date)}  ·  ${paidCount}/${calculation.people.length} Peserta Lunas`,
+      padX,
+      cardY + 116
+    );
+
+    // Table header
+    let y = cardY + headerH + 14;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 17px "DM Sans", sans-serif';
+    ctx.fillText('PESERTA', padX, y);
+    ctx.textAlign = 'right';
+    ctx.fillText('TAGIHAN', width - padX, y);
+    ctx.textAlign = 'left';
+
+    y += 16;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, y);
+    ctx.lineTo(width - padX, y);
+    ctx.stroke();
+
+    y += 12;
+    calculation.people.forEach((person, idx) => {
+      if (idx > 0) {
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(width - padX, y);
+        ctx.stroke();
+      }
+
+      const rowCenterY = y + 36;
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 21px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(person.name.slice(0, 26), padX, rowCenterY - 4);
+
+      const badgeText = person.paid ? 'LUNAS' : 'MENUNGGU';
+      ctx.font = '600 14px "DM Sans", sans-serif';
+      ctx.fillStyle = person.paid ? '#047857' : '#b45309';
+      const subLine =
+        person.itemLines.length > 0
+          ? `${badgeText} · ${person.itemLines
+              .slice(0, 2)
+              .map((it) => it.name)
+              .join(', ')}${person.itemLines.length > 2 ? ', ...' : ''}`
+          : badgeText;
+      ctx.fillText(subLine.slice(0, 56), padX, rowCenterY + 20);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = person.paid ? '#059669' : '#0f172a';
+      ctx.font = '700 22px "JetBrains Mono", monospace';
+      ctx.fillText(formatRupiah(person.finalTotal), width - padX, rowCenterY + 6);
+      ctx.textAlign = 'left';
+
+      y += rowHeight;
+    });
+
+    // Summary block
+    y += 12;
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.roundRect(padX - 16, y, width - (padX - 16) * 2, totalsHeight - 18, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    let sy = y + 34;
+    const drawSummaryRow = (label: string, value: string, bold = false, accent?: string) => {
+      ctx.fillStyle = accent || (bold ? '#0f172a' : '#475569');
+      ctx.font = bold ? '700 22px "Plus Jakarta Sans", sans-serif' : '500 18px "DM Sans", sans-serif';
+      ctx.fillText(label, padX, sy);
+      ctx.textAlign = 'right';
+      ctx.font = bold ? '700 24px "JetBrains Mono", monospace' : '600 18px "JetBrains Mono", monospace';
+      ctx.fillText(value, width - padX, sy);
+      ctx.textAlign = 'left';
+      sy += 34;
+    };
+
+    drawSummaryRow(
+      splitMode === 'equal' ? 'Total Awal' : 'Subtotal Menu',
+      formatRupiah(calculation.totalItemsSubtotal)
+    );
+    if (calculation.totalService > 0) {
+      drawSummaryRow(`Service (${bill.servicePercent}%)`, formatRupiah(calculation.totalService));
+    }
+    if (calculation.totalTax > 0) {
+      drawSummaryRow(`Pajak / PB1 (${bill.taxPercent}%)`, formatRupiah(calculation.totalTax));
+    }
+    if (calculation.totalDelivery > 0) {
+      drawSummaryRow('Ongkir / Biaya Kirim', formatRupiah(calculation.totalDelivery));
+    }
+    if (calculation.totalDiscount > 0) {
+      drawSummaryRow('Diskon', `-${formatRupiah(calculation.totalDiscount)}`, false, '#047857');
+    }
+
+    sy += 4;
+    drawSummaryRow('Total Akhir Tagihan', formatRupiah(calculation.grandTotalRounded), true);
+
+    y += totalsHeight + 16;
+    if (bill.payerName.trim() || bill.paymentInfo.trim()) {
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '600 18px "DM Sans", sans-serif';
+      ctx.fillText(
+        `Transfer ke: ${bill.payerName.trim() || '-'}`,
+        padX,
+        y + 12
+      );
+      if (bill.paymentInfo.trim()) {
+        ctx.fillStyle = '#475569';
+        ctx.font = '500 17px "JetBrains Mono", monospace';
+        ctx.fillText(bill.paymentInfo.trim().slice(0, 62), padX, y + 40);
+      }
+      y += 66;
+    }
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 15px "DM Sans", sans-serif';
+    ctx.fillText('Dibuat dengan Beresin', padX, y + 12);
+
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const slug = (bill.title.trim() || 'patungan')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 32);
+      a.download = `struk-${slug}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'image/png');
   };
 
   useEffect(() => {
@@ -474,58 +707,69 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
     setHistory((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const paidRatioPercent =
+    calculation.grandTotalRounded > 0
+      ? Math.min(100, Math.round((calculation.paidTotal / calculation.grandTotalRounded) * 100))
+      : 0;
+
   return (
     <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Split Bill & Patungan Pintar
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Hitung pembagian menu sharing, pajak, service, ongkir, dan diskon secara proporsional.
-          </p>
-        </div>
+      {/* Dark Architectural Hero Header */}
+      <section className="hero-dark-banner p-6 sm:p-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-2xl">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              Split Bill & Patungan Pintar
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-300 leading-relaxed">
+              Hitung pembagian menu sharing, pajak, service, ongkir, dan diskon secara proporsional lalu salin rinciannya ke WhatsApp.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowHistory((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <History className="h-3.5 w-3.5" />
-            <span>Riwayat ({history.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={saveToHistory}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
-          >
-            {savedNotice ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Save className="h-3.5 w-3.5" />}
-            <span>{savedNotice ? 'Tersimpan' : 'Simpan Riwayat'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setBill(createSampleBill())}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <span>Muat Contoh</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setBill(createEmptyBill())}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Tagihan Baru</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <History className="h-3.5 w-3.5" />
+              <span>Riwayat ({history.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={saveToHistory}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              {savedNotice ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>{savedNotice ? 'Tersimpan' : 'Simpan Riwayat'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBill(createSampleBill())}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>Muat Contoh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBill(createEmptyBill())}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap shrink-0 transition-colors shadow-sm"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Tagihan Baru</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Saved History Drawer Panel */}
       {showHistory && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <section className="card-elevated p-6">
+          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <h2 className="text-sm font-semibold text-slate-900">Riwayat Patungan Tersimpan</h2>
             <button
               type="button"
@@ -544,10 +788,10 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
               {history.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-4 py-3.5"
                 >
                   <div>
-                    <p className="text-sm font-medium text-slate-900">{item.title}</p>
+                    <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {formatDateId(item.date)} · {item.participantCount} orang · {item.paidCount}/
                       {item.participantCount} lunas
@@ -581,37 +825,68 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
       )}
 
       {/* Top KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs text-slate-500">Total Tagihan</p>
-          <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="card-elevated p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-500">Total Tagihan</p>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+              <Receipt className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
             {formatRupiah(calculation.grandTotalRounded)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500">
             {bill.items.length} menu · {bill.participants.length} orang
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs text-slate-500">Sudah Terkumpul</p>
-          <p className="mt-1 font-mono text-xl font-semibold text-emerald-700 tabular-nums">
+
+        <div className="card-elevated p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-500">Sudah Terkumpul</p>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
             {formatRupiah(calculation.paidTotal)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {bill.participants.filter((p) => p.paid).length} dari {bill.participants.length} lunas
-          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                style={{ width: `${paidRatioPercent}%` }}
+              />
+            </div>
+            <span className="font-mono text-[11px] font-semibold text-emerald-700 tabular-nums">
+              {paidRatioPercent}%
+            </span>
+          </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs text-slate-500">Sisa Belum Bayar</p>
-          <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums">
+
+        <div className="card-elevated p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-500">Sisa Belum Bayar</p>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+              <Wallet className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
             {formatRupiah(calculation.remainingTotal)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500">
             {bill.participants.filter((p) => !p.paid).length} orang menunggu transfer
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs text-slate-500">Pajak, Servis & Diskon</p>
-          <p className="mt-1 font-mono text-xl font-semibold text-slate-900 tabular-nums">
+
+        <div className="card-elevated p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-slate-500">Pajak, Servis & Diskon</p>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+              <Percent className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
             {formatRupiah(
               calculation.totalTax +
                 calculation.totalService +
@@ -619,7 +894,7 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
                 calculation.totalDiscount
             )}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500">
             PB1 {bill.taxPercent}% · Servis {bill.servicePercent}%
           </p>
         </div>
@@ -630,7 +905,7 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
         {/* Left: Input & Configuration */}
         <div className="space-y-6 xl:col-span-7">
           {/* Bill Metadata & Participants */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+          <section className="card-elevated p-6 space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">
@@ -746,19 +1021,113 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
             </div>
           </section>
 
-          {/* Menu Items */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          {/* Split Mode Switcher: Rincian Menu vs Bagi Rata Sederhana */}
+          <section className="card-elevated p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Daftar Pesanan</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Metode Pembagian Tagihan</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Pilih siapa saja yang ikut patungan di tiap menu (menu sharing dibagi otomatis).
+                  Pilih Rincian Menu untuk pesan beda-beda, atau Bagi Rata untuk langsung membagi 1 total tagihan.
                 </p>
               </div>
+              <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setBill((p) => ({ ...p, splitMode: 'detailed' }))}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    splitMode === 'detailed'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Rincian Menu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBill((p) => ({ ...p, splitMode: 'equal' }))}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    splitMode === 'equal'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Bagi Rata Sederhana
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Menu Items OR Equal Split Input */}
+          {splitMode === 'equal' ? (
+            <section className="card-elevated p-6 space-y-4">
+              <div className="flex items-start gap-3 pb-4 border-b border-slate-100">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 mt-0.5">
+                  <Wallet className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Total Tagihan (Bagi Rata ke {bill.participants.length} Orang)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Masukkan total tagihan tanpa perlu input menu satu per satu. Atur pajak/diskon di panel bawah ke 0 jika angka ini sudah nett.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                    Total Belanja / Tagihan (Rp)
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-2.5 text-xs font-medium text-slate-400">
+                      Rp
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={bill.equalTotalAmount || ''}
+                      onChange={(e) =>
+                        setBill((p) => ({
+                          ...p,
+                          equalTotalAmount: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      placeholder="Contoh: 320000"
+                      className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-2.5 text-right font-mono text-base font-semibold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-2.5">
+                  <p className="text-xs text-slate-500">Estimasi Bagian Dasar Per Orang</p>
+                  <p className="mt-0.5 font-mono text-lg font-bold text-blue-700 tabular-nums">
+                    {formatRupiah(
+                      bill.participants.length > 0
+                        ? (bill.equalTotalAmount || 0) / bill.participants.length
+                        : 0
+                    )}
+                  </p>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <section className="card-elevated p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 mt-0.5">
+                    <Utensils className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">Daftar Pesanan</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Pilih siapa saja yang ikut patungan di tiap menu (menu sharing dibagi otomatis).
+                    </p>
+                  </div>
+                </div>
               <button
                 type="button"
                 onClick={addItem}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors shadow-xs"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Tambah Menu</span>
@@ -897,9 +1266,10 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
               </p>
             )}
           </section>
+          )}
 
           {/* Tax, Service, Delivery, Discount, Rounding */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <section className="card-elevated p-6">
             <h2 className="text-sm font-semibold text-slate-900 pb-4 border-b border-slate-100">
               Pajak, Biaya Tambahan & Diskon
             </h2>
@@ -1036,7 +1406,7 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
         {/* Right: Calculation Table + WhatsApp Ready Copy */}
         <div className="space-y-6 xl:col-span-5 xl:sticky xl:top-20">
           {/* Per-person Breakdown Table */}
-          <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <section className="card-elevated overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Tagihan Per Orang</h2>
               <span className="text-xs text-slate-500">Centang bila sudah transfer</span>
@@ -1045,7 +1415,7 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
+                  <tr className="border-b border-slate-100 bg-slate-50/60 text-xs font-medium text-slate-500">
                     <th className="py-2.5 pl-6 pr-2">Peserta</th>
                     <th className="py-2.5 px-2 text-right">Menu</th>
                     <th className="py-2.5 px-2 text-right">Adj.</th>
@@ -1060,8 +1430,8 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
                       person.deliveryShare -
                       person.discountShare;
                     return (
-                      <tr key={person.participantId} className="hover:bg-slate-50/70">
-                        <td className="py-3 pl-6 pr-2">
+                      <tr key={person.participantId} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3.5 pl-6 pr-2">
                           <label className="inline-flex items-center gap-2.5 cursor-pointer">
                             <input
                               type="checkbox"
@@ -1069,27 +1439,38 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
                               onChange={() => togglePaid(person.participantId)}
                               className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
                             />
-                            <div>
+                            <div className="space-y-1">
                               <p
-                                className={`font-medium ${
+                                className={`font-semibold leading-tight ${
                                   person.paid ? 'text-slate-400 line-through' : 'text-slate-900'
                                 }`}
                               >
                                 {person.name}
                               </p>
-                              <p className="text-xs text-slate-500">
-                                {person.paid ? 'Sudah bayar' : 'Belum bayar'}
-                              </p>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+                                  person.paid
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {person.paid ? (
+                                  <CheckCircle2 className="h-3 w-3" />
+                                ) : (
+                                  <Clock className="h-3 w-3" />
+                                )}
+                                <span>{person.paid ? 'Lunas' : 'Menunggu'}</span>
+                              </span>
                             </div>
                           </label>
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 tabular-nums">
+                        <td className="py-3.5 px-2 text-right font-mono text-xs text-slate-600 tabular-nums">
                           {formatPlainNumber(person.itemsSubtotal)}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-600 tabular-nums">
+                        <td className="py-3.5 px-2 text-right font-mono text-xs text-slate-600 tabular-nums">
                           {adj >= 0 ? `+${formatPlainNumber(adj)}` : formatPlainNumber(adj)}
                         </td>
-                        <td className="py-3 pl-2 pr-6 text-right font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                        <td className="py-3.5 pl-2 pr-6 text-right font-mono text-sm font-bold text-slate-900 tabular-nums">
                           {formatRupiah(person.finalTotal)}
                         </td>
                       </tr>
@@ -1147,20 +1528,30 @@ export const SplitBillTool: React.FC<SplitBillToolProps> = ({ onRegisterPrimaryA
             </div>
           </section>
 
-          {/* WhatsApp Preview */}
-          <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">Ringkasan Siap Kirim WhatsApp</h2>
-              <button
-                type="button"
-                onClick={handleCopyWhatsApp}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors"
-              >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? 'Berhasil Disalin' : 'Salin Teks'}</span>
-              </button>
+          {/* WhatsApp Preview & PNG Receipt Export */}
+          <section className="card-elevated p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">Ringkasan Siap Kirim</h2>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleDownloadPngReceipt}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Unduh Gambar (PNG)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsApp}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap transition-colors"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copied ? 'Berhasil Disalin' : 'Salin Teks'}</span>
+                </button>
+              </div>
             </div>
-            <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-4 font-mono text-xs leading-relaxed text-slate-800">
+            <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-100">
               {whatsappSummary}
             </pre>
           </section>

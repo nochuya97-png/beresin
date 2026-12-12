@@ -1,4 +1,11 @@
-export type WorkspaceModule = 'patungan' | 'studio' | 'karier';
+export type WorkspaceModule =
+  | 'patungan'
+  | 'studio'
+  | 'karier'
+  | 'wa-qr'
+  | 'finansial'
+  | 'teks'
+  | 'checklist';
 
 // --- Tool 1: Split Bill & Patungan Pintar ---
 export interface BillParticipant {
@@ -15,6 +22,7 @@ export interface BillItem {
   assignedTo: string[]; // participant IDs
 }
 
+export type BillSplitMode = 'detailed' | 'equal';
 export type DiscountMode = 'percent' | 'fixed';
 export type DeliverySplitMode = 'equal' | 'proportional';
 export type RoundingMode = 0 | 100 | 500 | 1000;
@@ -25,6 +33,8 @@ export interface BillState {
   date: string;
   payerName: string;
   paymentInfo: string;
+  splitMode?: BillSplitMode;
+  equalTotalAmount?: number;
   participants: BillParticipant[];
   items: BillItem[];
   taxPercent: number;
@@ -51,10 +61,12 @@ export type StudioSubTab =
   | 'gambar'
   | 'enhance'
   | 'grid-foto'
+  | 'pas-foto'
   | 'kompres-pdf'
   | 'gabung-pdf'
   | 'pecah-pdf'
-  | 'gambar-ke-pdf';
+  | 'gambar-ke-pdf'
+  | 'ttd-pdf';
 export type ImageOutputFormat = 'image/webp' | 'image/jpeg' | 'image/png';
 export type CropPreset = 'original' | '1:1' | '4:5' | '16:9' | '9:16' | '3:2';
 export type CropGravity = 'center' | 'top' | 'bottom' | 'left' | 'right';
@@ -100,7 +112,7 @@ export interface UploadedPdfItem {
 }
 
 // --- Tool 3: CV ATS-Friendly & Tracker Lamaran ---
-export type CareerSubTab = 'cv' | 'tracker';
+export type CareerSubTab = 'cv' | 'cover-letter' | 'tracker';
 export type CvFontStyle = 'sans' | 'serif';
 export type CvDensity = 'standard' | 'compact';
 export type CvLanguage = 'id' | 'en';

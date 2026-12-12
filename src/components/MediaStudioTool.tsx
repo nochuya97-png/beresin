@@ -3,18 +3,24 @@ import { PDFDocument } from 'pdf-lib';
 import {
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   Download,
   Eye,
   FileArchive,
   FilePlus2,
   FlipHorizontal2,
   Image as ImageIcon,
+  Info,
   Layers,
+  LayoutGrid,
+  PenTool,
   RotateCw,
   Scissors,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
+  UserSquare2,
 } from 'lucide-react';
 import {
   CropGravity,
@@ -33,8 +39,10 @@ import {
   PdfCompressionResult,
   renderPdfFirstPagePreview,
 } from '../utils/pdfCompress';
+import { PdfSignPanel } from './PdfSignPanel';
 import { PhotoEnhancePanel } from './PhotoEnhancePanel';
 import { PhotoGridPanel } from './PhotoGridPanel';
+import { PhotoPassTool } from './PhotoPassTool';
 
 const SAMPLE_IMAGE_URL = '/src/assets/images/sample_studio_photo_1795887848370.jpg';
 
@@ -189,7 +197,9 @@ async function processImageOnCanvas(
 ): Promise<{ blob: Blob; width: number; height: number; appliedQuality: number }> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
-    el.crossOrigin = 'anonymous';
+    if (/^https?:\/\//i.test(sourceUrl)) {
+      el.crossOrigin = 'anonymous';
+    }
     el.onload = () => resolve(el);
     el.onerror = () => reject(new Error('Gagal memuat gambar'));
     el.src = sourceUrl;
@@ -421,11 +431,11 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
         const result = await processImageOnCanvas(selectedImage.sourceUrl, imgSettings);
         if (cancelled) return;
         const newUrl = URL.createObjectURL(result.blob);
+        const oldProcessedUrl = selectedImage.processedUrl;
         setAppliedImgQuality(result.appliedQuality);
         setImages((prev) =>
           prev.map((item) => {
             if (item.id !== selectedImage.id) return item;
-            if (item.processedUrl) URL.revokeObjectURL(item.processedUrl);
             return {
               ...item,
               processedUrl: newUrl,
@@ -436,6 +446,9 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
             };
           })
         );
+        if (oldProcessedUrl && oldProcessedUrl !== newUrl) {
+          window.setTimeout(() => URL.revokeObjectURL(oldProcessedUrl), 300);
+        }
       } catch (err) {
         if (!cancelled) {
           setImgError(err instanceof Error ? err.message : 'Gagal memproses gambar.');
@@ -872,7 +885,12 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
   // Register contextual primary header action
   useEffect(() => {
     if (!onRegisterPrimaryAction) return;
-    if (subTab === 'enhance' || subTab === 'grid-foto') {
+    if (
+      subTab === 'enhance' ||
+      subTab === 'grid-foto' ||
+      subTab === 'pas-foto' ||
+      subTab === 'ttd-pdf'
+    ) {
       return;
     }
     if (subTab === 'gambar' && selectedImage?.processedBlob) {
@@ -949,57 +967,174 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
 
   return (
     <div className="space-y-6">
-      {/* Header & Sub-mode Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Studio Olah & Kompres Gambar / PDF Lokal
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Kompres anti-pecah, enhance ketajaman foto, susun grid kolase, dan olah PDF langsung di browser tanpa unggah ke server.
-          </p>
+      {/* Dark Architectural Hero Header & 9-Tool Grouped Grid Selector */}
+      <section className="hero-dark-banner p-6 sm:p-7 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+              Studio Olah Gambar & PDF Lokal
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-300 leading-relaxed">
+              Kompres anti-pecah, enhance foto, grid kolase, pas foto, tanda tangan PDF, hingga olah dokumen langsung di browser tanpa unggah ke server.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 whitespace-nowrap shrink-0">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+            <span>9 Alat · 100% Lokal di Perangkat</span>
+          </div>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1">
-          {(
-            [
-              { id: 'gambar', label: 'Kompres & Olah JPG' },
-              { id: 'enhance', label: 'Enhance Foto' },
-              { id: 'grid-foto', label: 'Grid & Kolase Foto' },
-              { id: 'kompres-pdf', label: 'Kompres PDF' },
-              { id: 'gabung-pdf', label: 'Gabung PDF' },
-              { id: 'pecah-pdf', label: 'Pecah PDF' },
-              { id: 'gambar-ke-pdf', label: 'Gambar ke PDF' },
-            ] as { id: StudioSubTab; label: string }[]
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setSubTab(tab.id);
-                setPdfNotice(null);
-              }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                subTab === tab.id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Group 1: Olah Foto */}
+          <div className="lg:col-span-5 space-y-2">
+            <p className="text-[11px] font-medium text-slate-400">Olah Foto & Gambar</p>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'gambar', label: 'Kompres JPG', sub: 'Target KB', icon: ImageIcon },
+                  { id: 'enhance', label: 'Enhance Foto', sub: 'Tajam 2×', icon: Sparkles },
+                  { id: 'grid-foto', label: 'Grid & Kolase', sub: 'Kolase & IG', icon: LayoutGrid },
+                  { id: 'pas-foto', label: 'Buat Pas Foto', sub: '3×4 · Latar', icon: UserSquare2 },
+                ] as {
+                  id: StudioSubTab;
+                  label: string;
+                  sub: string;
+                  icon: React.ComponentType<{ className?: string }>;
+                }[]
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = subTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSubTab(tab.id);
+                      setPdfNotice(null);
+                    }}
+                    className={`group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-all ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-md ring-2 ring-blue-400/40'
+                        : 'border border-white/12 bg-white/8 text-slate-200 hover:bg-white/14 hover:text-white'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${
+                        active
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-white/10 text-blue-300 group-hover:bg-white/15'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold leading-tight">{tab.label}</p>
+                      <p
+                        className={`truncate text-[10.5px] leading-tight mt-0.5 ${
+                          active ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                      >
+                        {tab.sub}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Group 2: Olah PDF */}
+          <div className="lg:col-span-7 space-y-2">
+            <p className="text-[11px] font-medium text-slate-400">Olah Dokumen PDF</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {(
+                [
+                  { id: 'kompres-pdf', label: 'Kompres PDF', sub: 'Anti-pecah', icon: FileArchive },
+                  { id: 'gabung-pdf', label: 'Gabung PDF', sub: 'Satukan PDF', icon: Layers },
+                  { id: 'pecah-pdf', label: 'Pecah PDF', sub: 'Ambil hal.', icon: Scissors },
+                  { id: 'gambar-ke-pdf', label: 'Gambar ke PDF', sub: 'Foto ke PDF', icon: FilePlus2 },
+                  { id: 'ttd-pdf', label: 'TTD di PDF', sub: 'Tanda tangan', icon: PenTool },
+                ] as {
+                  id: StudioSubTab;
+                  label: string;
+                  sub: string;
+                  icon: React.ComponentType<{ className?: string }>;
+                }[]
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = subTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSubTab(tab.id);
+                      setPdfNotice(null);
+                    }}
+                    className={`group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-all ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-md ring-2 ring-blue-400/40'
+                        : 'border border-white/12 bg-white/8 text-slate-200 hover:bg-white/14 hover:text-white'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${
+                        active
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-white/10 text-blue-300 group-hover:bg-white/15'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold leading-tight">{tab.label}</p>
+                      <p
+                        className={`truncate text-[10.5px] leading-tight mt-0.5 ${
+                          active ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                      >
+                        {tab.sub}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
+      </section>
+
+      {/* ================= SUB-TAB: ENHANCE FOTO (Preserved mounted) ================= */}
+      <div className={subTab === 'enhance' ? 'block' : 'hidden'}>
+        <PhotoEnhancePanel
+          isActive={subTab === 'enhance'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
       </div>
 
-      {/* ================= SUB-TAB: ENHANCE FOTO ================= */}
-      {subTab === 'enhance' && (
-        <PhotoEnhancePanel onDownloadReady={onRegisterPrimaryAction} />
-      )}
+      {/* ================= SUB-TAB: GRID & KOLASE FOTO (Preserved mounted) ================= */}
+      <div className={subTab === 'grid-foto' ? 'block' : 'hidden'}>
+        <PhotoGridPanel
+          isActive={subTab === 'grid-foto'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
 
-      {/* ================= SUB-TAB: GRID & KOLASE FOTO ================= */}
-      {subTab === 'grid-foto' && (
-        <PhotoGridPanel onDownloadReady={onRegisterPrimaryAction} />
-      )}
+      {/* ================= SUB-TAB: PAS FOTO (Preserved mounted) ================= */}
+      <div className={subTab === 'pas-foto' ? 'block' : 'hidden'}>
+        <PhotoPassTool
+          isActive={subTab === 'pas-foto'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
+
+      {/* ================= SUB-TAB: TTD PDF (Preserved mounted) ================= */}
+      <div className={subTab === 'ttd-pdf' ? 'block' : 'hidden'}>
+        <PdfSignPanel
+          isActive={subTab === 'ttd-pdf'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
 
       {/* ================= SUB-TAB 1: KOMPRES & OLAH GAMBAR ================= */}
       {subTab === 'gambar' && (
@@ -1012,7 +1147,10 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
               accept="image/*"
               multiple
               className="hidden"
-              onChange={(e) => handleUploadImages(e.target.files)}
+              onChange={(e) => {
+                handleUploadImages(e.target.files);
+                e.target.value = '';
+              }}
             />
 
             {!selectedImage ? (
@@ -1022,9 +1160,9 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                   e.preventDefault();
                   handleUploadImages(e.dataTransfer.files);
                 }}
-                className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"
+                className="studio-dots rounded-2xl border-2 border-dashed border-slate-300/90 px-6 py-16 text-center shadow-sm"
               >
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-blue-700 shadow-sm">
                   <ImageIcon className="h-6 w-6" />
                 </div>
                 <h2 className="mt-4 text-base font-semibold text-slate-900">
@@ -1037,7 +1175,7 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                   <button
                     type="button"
                     onClick={() => imageInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap transition-colors"
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap transition-colors shadow-xs"
                   >
                     <Upload className="h-4 w-4" />
                     <span>Pilih Gambar</span>
@@ -1052,13 +1190,35 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                 </div>
               </div>
             ) : (
-              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <section className="card-elevated overflow-hidden">
                 {/* Preview Top Stats Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {selectedImage.name}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {selectedImage.name}
+                      </p>
+                      {sizeSavedPercent !== null && (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            sizeSavedPercent >= 0
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200/70'
+                          }`}
+                        >
+                          {sizeSavedPercent >= 0 ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : (
+                            <Info className="h-3 w-3" />
+                          )}
+                          <span>
+                            {sizeSavedPercent >= 0
+                              ? `Hemat ${sizeSavedPercent}%`
+                              : `+${Math.abs(sizeSavedPercent)}%`}
+                          </span>
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
                       Asli: {formatBytes(selectedImage.originalSize)} ({selectedImage.originalWidth}×
                       {selectedImage.originalHeight}) · Hasil:{' '}
@@ -1068,17 +1228,6 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                       ({selectedImage.processedWidth}×{selectedImage.processedHeight})
                       {imgSettings.format !== 'image/png' && (
                         <span> · Q{Math.round(appliedImgQuality * 100)}%</span>
-                      )}
-                      {sizeSavedPercent !== null && (
-                        <span
-                          className={`ml-1.5 font-semibold ${
-                            sizeSavedPercent >= 0 ? 'text-emerald-700' : 'text-amber-700'
-                          }`}
-                        >
-                          {sizeSavedPercent >= 0
-                            ? `Hemat ${sizeSavedPercent}%`
-                            : `+${Math.abs(sizeSavedPercent)}%`}
-                        </span>
                       )}
                     </p>
                   </div>
@@ -1128,7 +1277,7 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                 </div>
 
                 {/* Live Canvas Image Display */}
-                <div className="relative flex min-h-[380px] max-h-[520px] items-center justify-center bg-slate-100/80 p-6">
+                <div className="studio-mat relative flex min-h-[380px] max-h-[520px] items-center justify-center p-6">
                   <img
                     src={
                       previewMode === 'original'
@@ -1192,10 +1341,15 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
           </div>
 
           {/* Right: Controls */}
-          <aside className="rounded-xl border border-slate-200 bg-white p-6 space-y-6 xl:col-span-5">
+          <aside className="card-elevated p-6 space-y-6 xl:col-span-5">
             {/* Format & Anti-Pecah Compression */}
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-slate-900">Kompresi Anti-Pecah & Format</h2>
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                  <ImageIcon className="h-3.5 w-3.5" />
+                </div>
+                <h2 className="text-sm font-semibold text-slate-900">Kompresi Anti-Pecah & Format</h2>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
@@ -1509,7 +1663,10 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
             type="file"
             accept="application/pdf"
             className="hidden"
-            onChange={(e) => handleLoadCompressPdf(e.target.files)}
+            onChange={(e) => {
+              handleLoadCompressPdf(e.target.files);
+              e.target.value = '';
+            }}
           />
 
           {/* Left: Upload, Preview & Result */}
@@ -1521,9 +1678,9 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                   e.preventDefault();
                   handleLoadCompressPdf(e.dataTransfer.files);
                 }}
-                className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"
+                className="studio-dots rounded-2xl border-2 border-dashed border-slate-300/90 px-6 py-16 text-center shadow-sm"
               >
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200/80 bg-white text-blue-700 shadow-sm">
                   <FileArchive className="h-6 w-6" />
                 </div>
                 <h2 className="mt-4 text-base font-semibold text-slate-900">
@@ -1536,7 +1693,7 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                   <button
                     type="button"
                     onClick={() => compressPdfInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap transition-colors"
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap transition-colors shadow-xs"
                   >
                     <Upload className="h-4 w-4" />
                     <span>Pilih File PDF</span>
@@ -1553,7 +1710,7 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                 </div>
               </div>
             ) : (
-              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <section className="card-elevated overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-900">
@@ -1621,11 +1778,16 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                       </div>
                       <div>
                         <p className="text-xs text-slate-500">Penghematan</p>
-                        <p className="mt-0.5 font-mono text-base font-semibold text-emerald-700 tabular-nums">
-                          {pdfCompResult.keptOriginalBecauseSmaller
-                            ? '0% (Sudah optimal)'
-                            : `Hemat ${pdfSavedPercent}%`}
-                        </p>
+                        <div className="mt-1">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-700 tabular-nums">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {pdfCompResult.keptOriginalBecauseSmaller
+                                ? '0% (Sudah optimal)'
+                                : `Hemat ${pdfSavedPercent}%`}
+                            </span>
+                          </span>
+                        </div>
                       </div>
                     </div>
                     <p className="mt-2.5 text-xs text-slate-600">
@@ -1668,12 +1830,17 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
           </div>
 
           {/* Right: PDF Compression Options */}
-          <aside className="rounded-xl border border-slate-200 bg-white p-6 space-y-5 xl:col-span-5">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Pilih Profil Kompresi</h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Sistem otomatis membandingkan dengan file asli sehingga hasil tidak akan pernah lebih besar dari aslinya.
-              </p>
+          <aside className="card-elevated p-6 space-y-5 xl:col-span-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0 mt-0.5">
+                <FileArchive className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Pilih Profil Kompresi</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Sistem otomatis membandingkan dengan file asli sehingga hasil tidak akan pernah lebih besar dari aslinya.
+                </p>
+              </div>
             </div>
 
             <div className="space-y-2.5">
@@ -1782,22 +1949,30 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
 
       {/* ================= SUB-TAB 3: GABUNG PDF ================= */}
       {subTab === 'gabung-pdf' && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+        <section className="card-elevated p-6 space-y-5">
           <input
             ref={mergePdfInputRef}
             type="file"
             accept="application/pdf"
             multiple
             className="hidden"
-            onChange={(e) => handleAddMergePdfs(e.target.files)}
+            onChange={(e) => {
+              handleAddMergePdfs(e.target.files);
+              e.target.value = '';
+            }}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Gabungkan Beberapa File PDF</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Atur urutan dokumen lalu gabungkan menjadi satu berkas PDF utuh langsung di browser.
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0">
+                <Layers className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Gabungkan Beberapa File PDF</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Atur urutan dokumen lalu gabungkan menjadi satu berkas PDF utuh langsung di browser.
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1885,21 +2060,29 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
 
       {/* ================= SUB-TAB 4: PECAH PDF ================= */}
       {subTab === 'pecah-pdf' && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+        <section className="card-elevated p-6 space-y-5">
           <input
             ref={splitPdfInputRef}
             type="file"
             accept="application/pdf"
             className="hidden"
-            onChange={(e) => handleLoadSplitPdf(e.target.files)}
+            onChange={(e) => {
+              handleLoadSplitPdf(e.target.files);
+              e.target.value = '';
+            }}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Pecah / Ambil Halaman PDF</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Pilih halaman tertentu dari dokumen PDF untuk diekspor menjadi berkas terpisah.
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0">
+                <Scissors className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Pecah / Ambil Halaman PDF</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Pilih halaman tertentu dari dokumen PDF untuk diekspor menjadi berkas terpisah.
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -1963,22 +2146,30 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
 
       {/* ================= SUB-TAB 5: GAMBAR KE PDF ================= */}
       {subTab === 'gambar-ke-pdf' && (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+        <section className="card-elevated p-6 space-y-5">
           <input
             ref={imgToPdfInputRef}
             type="file"
             accept="image/*"
             multiple
             className="hidden"
-            onChange={(e) => handleAddPdfImages(e.target.files)}
+            onChange={(e) => {
+              handleAddPdfImages(e.target.files);
+              e.target.value = '';
+            }}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Ubah Gambar Menjadi PDF</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Cocok untuk menggabungkan foto scan KTP, berkas lamaran, atau catatan menjadi satu PDF rapi.
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 shrink-0">
+                <FilePlus2 className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Ubah Gambar Menjadi PDF</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Cocok untuk menggabungkan foto scan KTP, berkas lamaran, atau catatan menjadi satu PDF rapi.
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <button
