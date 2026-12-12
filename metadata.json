@@ -1,0 +1,6 @@
+{
+  "name": "Beresin",
+  "description": "Ruang utilitas harian langsung di browser: Split Bill & Patungan Pintar, Studio Olah Gambar & PDF Lokal, serta Pembuat CV ATS-Friendly & Tracker Lamaran Kerja.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
