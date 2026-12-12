@@ -1,11 +1,15 @@
 export type WorkspaceModule =
   | 'patungan'
-  | 'studio'
-  | 'karier'
   | 'wa-qr'
   | 'finansial'
+  | 'checklist'
+  | 'waktu-konverter'
+  | 'hacks-sosial'
+  | 'hacks-digital'
+  | 'studio'
+  | 'kreatif'
   | 'teks'
-  | 'checklist';
+  | 'karier';
 
 // --- Tool 1: Split Bill & Patungan Pintar ---
 export interface BillParticipant {
@@ -62,6 +66,10 @@ export type StudioSubTab =
   | 'enhance'
   | 'grid-foto'
   | 'pas-foto'
+  | 'scan-dokumen'
+  | 'ocr-teks'
+  | 'watermark-sensor'
+  | 'ttd-png'
   | 'kompres-pdf'
   | 'gabung-pdf'
   | 'pecah-pdf'
@@ -81,6 +89,7 @@ export interface ImageEditSettings {
   cropGravity: CropGravity;
   rotation: 0 | 90 | 180 | 270;
   flipHorizontal: boolean;
+  stripExif?: boolean;
   watermarkText: string;
   watermarkPosition: WatermarkPosition;
   watermarkOpacity: number; // 0.1 - 1.0

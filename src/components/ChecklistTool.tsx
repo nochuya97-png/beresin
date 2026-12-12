@@ -5,9 +5,12 @@ import {
   CheckSquare,
   Copy,
   Luggage,
+  Pause,
+  Play,
   Plus,
   RotateCcw,
   ShoppingCart,
+  Timer,
   Trash2,
 } from 'lucide-react';
 
@@ -128,6 +131,64 @@ export const ChecklistTool: React.FC<ChecklistToolProps> = ({ onRegisterPrimaryA
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [waCopied, setWaCopied] = useState(false);
 
+  // Pomodoro Focus Timer State
+  const [pomoMode, setPomoMode] = useState<'focus' | 'short' | 'long'>('focus');
+  const [pomoSeconds, setPomoSeconds] = useState<number>(25 * 60);
+  const [pomoRunning, setPomoRunning] = useState<boolean>(false);
+  const [pomoSessions, setPomoSessions] = useState<number>(0);
+
+  const playChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      [0, 0.22].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = idx === 0 ? 660 : 880;
+        gain.gain.setValueAtTime(0.12, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.35);
+      });
+    } catch {
+      // Ignore Web Audio blocks
+    }
+  };
+
+  useEffect(() => {
+    if (!pomoRunning) return;
+    const id = window.setInterval(() => {
+      setPomoSeconds((prev) => {
+        if (prev <= 1) {
+          setPomoRunning(false);
+          playChime();
+          if (pomoMode === 'focus') {
+            setPomoSessions((s) => s + 1);
+            setPomoMode('short');
+            return 5 * 60;
+          }
+          setPomoMode('focus');
+          return 25 * 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pomoRunning, pomoMode]);
+
+  const switchPomoMode = (mode: 'focus' | 'short' | 'long') => {
+    setPomoRunning(false);
+    setPomoMode(mode);
+    setPomoSeconds(mode === 'focus' ? 25 * 60 : mode === 'short' ? 5 * 60 : 15 * 60);
+  };
+
+  const pomoDisplay = `${String(Math.floor(pomoSeconds / 60)).padStart(2, '0')}:${String(
+    pomoSeconds % 60
+  ).padStart(2, '0')}`;
+
   // Save changes to localStorage
   useEffect(() => {
     try {
@@ -222,8 +283,11 @@ export const ChecklistTool: React.FC<ChecklistToolProps> = ({ onRegisterPrimaryA
       label: waCopied ? 'Checklist Tersalin' : 'Salin ke WhatsApp',
       onClick: handleCopyToWa,
     });
+  }, [waCopied, activeBoard, onRegisterPrimaryAction]);
+
+  useEffect(() => {
     return () => onRegisterPrimaryAction(null);
-  });
+  }, [onRegisterPrimaryAction]);
 
   if (!activeBoard) return null;
 
@@ -339,8 +403,73 @@ export const ChecklistTool: React.FC<ChecklistToolProps> = ({ onRegisterPrimaryA
           })}
         </div>
 
-        {/* Right: Active Checklist Workspace */}
+        {/* Right: Pomodoro Focus Timer + Active Checklist Workspace */}
         <div className="lg:col-span-8 space-y-5">
+          {/* Compact Pomodoro Timer Bar */}
+          <div className="card-elevated px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0B1120] text-white shrink-0">
+                <Timer className="h-5 w-5 text-blue-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-display text-sm font-bold text-slate-900">
+                    Timer Fokus (Pomodoro)
+                  </p>
+                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                    · {pomoSessions} sesi selesai
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 mt-1">
+                  {(
+                    [
+                      { id: 'focus', label: 'Fokus 25m' },
+                      { id: 'short', label: 'Istirahat 5m' },
+                      { id: 'long', label: 'Jeda 15m' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => switchPomoMode(m.id)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                        pomoMode === m.id
+                          ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                          : 'text-slate-500 hover:bg-slate-100'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                {pomoDisplay}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPomoRunning((r) => !r)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white ${
+                  pomoRunning ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-700 hover:bg-blue-800'
+                }`}
+              >
+                {pomoRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {pomoRunning ? 'Jeda' : 'Mulai'}
+              </button>
+              <button
+                type="button"
+                onClick={() => switchPomoMode(pomoMode)}
+                aria-label="Reset timer"
+                className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
           <div className="card-elevated p-5 sm:p-6 space-y-5">
             {/* Title + Progress */}
             <div className="space-y-3">

@@ -8,6 +8,7 @@ import {
   Eye,
   FileArchive,
   FilePlus2,
+  FileSearch,
   FlipHorizontal2,
   Image as ImageIcon,
   Info,
@@ -15,9 +16,11 @@ import {
   LayoutGrid,
   PenTool,
   RotateCw,
+  ScanLine,
   Scissors,
   ShieldCheck,
   Sparkles,
+  Stamp,
   Trash2,
   Upload,
   UserSquare2,
@@ -39,10 +42,14 @@ import {
   PdfCompressionResult,
   renderPdfFirstPagePreview,
 } from '../utils/pdfCompress';
+import { DocScanPanel } from './DocScanPanel';
+import { OcrExtractPanel } from './OcrExtractPanel';
 import { PdfSignPanel } from './PdfSignPanel';
 import { PhotoEnhancePanel } from './PhotoEnhancePanel';
 import { PhotoGridPanel } from './PhotoGridPanel';
 import { PhotoPassTool } from './PhotoPassTool';
+import { SignaturePngPanel } from './SignaturePngPanel';
+import { WatermarkSensorPanel } from './WatermarkSensorPanel';
 
 const SAMPLE_IMAGE_URL = '/src/assets/images/sample_studio_photo_1795887848370.jpg';
 
@@ -55,6 +62,7 @@ const DEFAULT_IMAGE_SETTINGS: ImageEditSettings = {
   cropGravity: 'center',
   rotation: 0,
   flipHorizontal: false,
+  stripExif: true,
   watermarkText: '',
   watermarkPosition: 'bottom-right',
   watermarkOpacity: 0.55,
@@ -889,6 +897,10 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
       subTab === 'enhance' ||
       subTab === 'grid-foto' ||
       subTab === 'pas-foto' ||
+      subTab === 'scan-dokumen' ||
+      subTab === 'ocr-teks' ||
+      subTab === 'watermark-sensor' ||
+      subTab === 'ttd-png' ||
       subTab === 'ttd-pdf'
     ) {
       return;
@@ -980,21 +992,25 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 whitespace-nowrap shrink-0">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-            <span>9 Alat · 100% Lokal di Perangkat</span>
+            <span>13 Alat · 100% Lokal di Perangkat</span>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Group 1: Olah Foto */}
-          <div className="lg:col-span-5 space-y-2">
-            <p className="text-[11px] font-medium text-slate-400">Olah Foto & Gambar</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="lg:col-span-7 space-y-2">
+            <p className="text-[11px] font-medium text-slate-400">Olah Foto, Scan & Tanda Tangan</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
-                  { id: 'gambar', label: 'Kompres JPG', sub: 'Target KB', icon: ImageIcon },
+                  { id: 'gambar', label: 'Kompres JPG', sub: 'Target KB · EXIF', icon: ImageIcon },
                   { id: 'enhance', label: 'Enhance Foto', sub: 'Tajam 2×', icon: Sparkles },
                   { id: 'grid-foto', label: 'Grid & Kolase', sub: 'Kolase & IG', icon: LayoutGrid },
                   { id: 'pas-foto', label: 'Buat Pas Foto', sub: '3×4 · Latar', icon: UserSquare2 },
+                  { id: 'scan-dokumen', label: 'Scan Dokumen', sub: '4-Titik · Filter', icon: ScanLine },
+                  { id: 'ocr-teks', label: 'OCR Foto ke Teks', sub: 'Struk · Catatan', icon: FileSearch },
+                  { id: 'watermark-sensor', label: 'Watermark & Sensor', sub: 'Blur · Cap KTP', icon: Stamp },
+                  { id: 'ttd-png', label: 'TTD PNG Transparan', sub: 'Tanpa Latar', icon: PenTool },
                 ] as {
                   id: StudioSubTab;
                   label: string;
@@ -1044,9 +1060,9 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
           </div>
 
           {/* Group 2: Olah PDF */}
-          <div className="lg:col-span-7 space-y-2">
+          <div className="lg:col-span-5 space-y-2">
             <p className="text-[11px] font-medium text-slate-400">Olah Dokumen PDF</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {(
                 [
                   { id: 'kompres-pdf', label: 'Kompres PDF', sub: 'Anti-pecah', icon: FileArchive },
@@ -1124,6 +1140,38 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
       <div className={subTab === 'pas-foto' ? 'block' : 'hidden'}>
         <PhotoPassTool
           isActive={subTab === 'pas-foto'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
+
+      {/* ================= SUB-TAB: SCAN DOKUMEN (Preserved mounted) ================= */}
+      <div className={subTab === 'scan-dokumen' ? 'block' : 'hidden'}>
+        <DocScanPanel
+          isActive={subTab === 'scan-dokumen'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
+
+      {/* ================= SUB-TAB: OCR EKSTRAK TEKS (Preserved mounted) ================= */}
+      <div className={subTab === 'ocr-teks' ? 'block' : 'hidden'}>
+        <OcrExtractPanel
+          isActive={subTab === 'ocr-teks'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
+
+      {/* ================= SUB-TAB: WATERMARK & SENSOR (Preserved mounted) ================= */}
+      <div className={subTab === 'watermark-sensor' ? 'block' : 'hidden'}>
+        <WatermarkSensorPanel
+          isActive={subTab === 'watermark-sensor'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
+
+      {/* ================= SUB-TAB: TTD PNG TRANSPARAN (Preserved mounted) ================= */}
+      <div className={subTab === 'ttd-png' ? 'block' : 'hidden'}>
+        <SignaturePngPanel
+          isActive={subTab === 'ttd-png'}
           onDownloadReady={onRegisterPrimaryAction}
         />
       </div>
@@ -1474,6 +1522,29 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                   <option value={1280}>Standar Web — 1280 px</option>
                   <option value={1080}>Media Sosial — 1080 px</option>
                 </select>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3">
+                <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={imgSettings.stripExif !== false}
+                    onChange={(e) =>
+                      setImgSettings((s) => ({ ...s, stripExif: e.target.checked }))
+                    }
+                    className="mt-0.5 rounded border-slate-300 text-blue-700"
+                  />
+                  <span>
+                    <span className="font-semibold text-slate-900 block">
+                      Hapus Metadata EXIF (Lokasi GPS & Info Kamera)
+                    </span>
+                    <span className="text-[11px] text-slate-600">
+                      {imgSettings.stripExif !== false
+                        ? 'Aktif: foto diekspor ulang bersih tanpa koordinat GPS, model HP, atau tanggal asli.'
+                        : 'Dicatat: proses kompresi kanvas browser secara aman tetap menulis file baru tanpa data EXIF pribadi.'}
+                    </span>
+                  </span>
+                </label>
               </div>
             </div>
 

@@ -396,8 +396,11 @@ export const TextToolsModule: React.FC<TextToolsModuleProps> = ({
         onClick: handleCopyCleaner,
       });
     }
+  }, [subTab, selectedTemplate, draftCopied, cleanerCopied, cleanerText, onRegisterPrimaryAction]);
+
+  useEffect(() => {
     return () => onRegisterPrimaryAction(null);
-  });
+  }, [onRegisterPrimaryAction]);
 
   return (
     <div className="space-y-6">

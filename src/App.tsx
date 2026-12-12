@@ -1,29 +1,37 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Briefcase,
   Calculator,
   CheckSquare,
   ChevronRight,
+  Clock,
+  Disc3,
   FileText,
   Image as ImageIcon,
   Menu,
+  Music,
   QrCode,
   Receipt,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { CareerHubTool } from './components/CareerHubTool';
 import { ChecklistTool } from './components/ChecklistTool';
+import { CreativeStudioTool } from './components/CreativeStudioTool';
+import { DigitalHacksTool } from './components/DigitalHacksTool';
 import { FinanceCalcTool } from './components/FinanceCalcTool';
 import { MediaStudioTool } from './components/MediaStudioTool';
+import { SocialHacksTool } from './components/SocialHacksTool';
 import { SplitBillTool } from './components/SplitBillTool';
 import { TextToolsModule } from './components/TextToolsModule';
+import { TimeConverterTool } from './components/TimeConverterTool';
 import { WaQrTool } from './components/WaQrTool';
 import { WorkspaceModule } from './types';
 
 interface NavModuleConfig {
   id: WorkspaceModule;
-  group: 'harian' | 'dokumen';
+  group: 'harian' | 'hacks' | 'dokumen';
   label: string;
   shortDesc: string;
   breadcrumb: string;
@@ -43,33 +51,65 @@ const MODULES: NavModuleConfig[] = [
     id: 'wa-qr',
     group: 'harian',
     label: 'WA, QR & Link',
-    shortDesc: 'Link wa.me, QR Wi-Fi & tautan PNG',
+    shortDesc: 'Link wa.me, QR Wi-Fi & vCard PNG',
     breadcrumb: 'Generator WA, QR & Link Instan',
     icon: QrCode,
   },
   {
     id: 'finansial',
     group: 'harian',
-    label: 'Belanja & Gaji',
-    shortDesc: 'Harga satuan, promo, THP & pos',
-    breadcrumb: 'Kalkulator Belanja & Finansial',
+    label: 'Belanja, Gaji & HPP',
+    shortDesc: 'Satuan, promo, gaji, cicilan & HPP toko',
+    breadcrumb: 'Kalkulator Belanja, Gaji, Cicilan & HPP',
     icon: Calculator,
   },
   {
     id: 'checklist',
     group: 'harian',
-    label: 'Checklist & Catatan',
-    shortDesc: 'Lamaran, packing, belanja ke WA',
-    breadcrumb: 'Checklist & Catatan Instan',
+    label: 'Checklist & Pomodoro',
+    shortDesc: 'Daftar tugas, timer fokus & salin WA',
+    breadcrumb: 'Checklist & Timer Fokus',
     icon: CheckSquare,
+  },
+  {
+    id: 'waktu-konverter',
+    group: 'harian',
+    label: 'Tanggal, Waktu & Satuan',
+    shortDesc: 'Umur, hari kerja, zona waktu, dapur',
+    breadcrumb: 'Tanggal, Waktu & Konverter',
+    icon: Clock,
+  },
+  {
+    id: 'hacks-sosial',
+    group: 'hacks',
+    label: 'Hacks Sosial & Tongkrongan',
+    shortDesc: 'Roda putar, kocok arisan, LED, fill light',
+    breadcrumb: 'Hacks Sosial & Tongkrongan',
+    icon: Disc3,
+  },
+  {
+    id: 'hacks-digital',
+    group: 'hacks',
+    label: 'Hacks Digital & Produktivitas',
+    shortDesc: 'Bersih link, utas, dikte, resep, napas',
+    breadcrumb: 'Hacks Digital & Media Sosial',
+    icon: Sparkles,
   },
   {
     id: 'studio',
     group: 'dokumen',
-    label: 'Olah Gambar & PDF',
-    shortDesc: 'Pas foto, TTD PDF, grid, kompres',
-    breadcrumb: 'Olah Gambar & PDF',
+    label: 'Olah Gambar, OCR & PDF',
+    shortDesc: 'Scan dokumen, OCR teks, TTD, pas foto',
+    breadcrumb: 'Olah Gambar, OCR & PDF',
     icon: ImageIcon,
+  },
+  {
+    id: 'kreatif',
+    group: 'dokumen',
+    label: 'Audio & Desain Kreatif',
+    shortDesc: 'Potong audio, palet warna & quote card',
+    breadcrumb: 'Studio Audio & Desain Kreatif',
+    icon: Music,
   },
   {
     id: 'teks',
@@ -89,8 +129,9 @@ const MODULES: NavModuleConfig[] = [
   },
 ];
 
-const NAV_GROUPS: { id: 'harian' | 'dokumen'; title: string }[] = [
+const NAV_GROUPS: { id: 'harian' | 'hacks' | 'dokumen'; title: string }[] = [
   { id: 'harian', title: 'Utilitas Harian' },
+  { id: 'hacks', title: 'Hacks Sosial & Digital' },
   { id: 'dokumen', title: 'Media, Dokumen & Karier' },
 ];
 
@@ -115,14 +156,14 @@ const BrandMark: React.FC = () => (
 export default function App() {
   const [activeModule, setActiveModule] = useState<WorkspaceModule>('patungan');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [primaryAction, setPrimaryAction] = useState<{
-    label: string;
-    onClick: () => void;
-  } | null>(null);
+  const primaryActionOnClickRef = useRef<(() => void) | null>(null);
+  const [primaryActionLabel, setPrimaryActionLabel] = useState<string | null>(null);
 
   const registerPrimaryAction = useCallback(
     (action: { label: string; onClick: () => void } | null) => {
-      setPrimaryAction(action);
+      primaryActionOnClickRef.current = action ? action.onClick : null;
+      const nextLabel = action ? action.label : null;
+      setPrimaryActionLabel((prev) => (prev === nextLabel ? prev : nextLabel));
     },
     []
   );
@@ -313,13 +354,13 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {primaryAction && (
+            {primaryActionLabel && (
               <button
                 type="button"
-                onClick={primaryAction.onClick}
+                onClick={() => primaryActionOnClickRef.current?.()}
                 className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-blue-800 whitespace-nowrap shrink-0 transition-colors"
               >
-                {primaryAction.label}
+                {primaryActionLabel}
               </button>
             )}
           </div>
@@ -339,8 +380,20 @@ export default function App() {
           {activeModule === 'checklist' && (
             <ChecklistTool onRegisterPrimaryAction={registerPrimaryAction} />
           )}
+          {activeModule === 'waktu-konverter' && (
+            <TimeConverterTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'hacks-sosial' && (
+            <SocialHacksTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'hacks-digital' && (
+            <DigitalHacksTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
           {activeModule === 'studio' && (
             <MediaStudioTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'kreatif' && (
+            <CreativeStudioTool onRegisterPrimaryAction={registerPrimaryAction} />
           )}
           {activeModule === 'teks' && (
             <TextToolsModule onRegisterPrimaryAction={registerPrimaryAction} />

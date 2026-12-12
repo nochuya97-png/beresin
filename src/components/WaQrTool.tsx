@@ -9,6 +9,7 @@ import {
   MessageCircle,
   QrCode,
   RefreshCw,
+  UserSquare2,
   Wifi,
 } from 'lucide-react';
 
@@ -18,7 +19,7 @@ interface WaQrToolProps {
 
 type SubTab = 'wa' | 'qr';
 type WaPresetId = 'jualan' | 'bayar' | 'hrd' | 'kustom';
-type QrMode = 'url' | 'wifi' | 'text' | 'wa';
+type QrMode = 'url' | 'wifi' | 'vcard' | 'text' | 'wa';
 type WifiAuth = 'WPA' | 'WEP' | 'nopass';
 
 interface QrColorTheme {
@@ -98,6 +99,15 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
   const [wifiPass, setWifiPass] = useState('kopienak2025');
   const [wifiAuth, setWifiAuth] = useState<WifiAuth>('WPA');
   const [wifiHidden, setWifiHidden] = useState(false);
+
+  // vCard State
+  const [vcardName, setVcardName] = useState('Raka Pratama');
+  const [vcardPhone, setVcardPhone] = useState('081234567890');
+  const [vcardEmail, setVcardEmail] = useState('raka@usaha.id');
+  const [vcardOrg, setVcardOrg] = useState('Studio Beresin');
+  const [vcardTitle, setVcardTitle] = useState('Product Lead');
+  const [vcardWeb, setVcardWeb] = useState('https://beresin.app');
+
   const [qrThemeId, setQrThemeId] = useState('slate');
   const [qrEcc, setQrEcc] = useState<'M' | 'Q' | 'H'>('M');
   const [qrCardTitle, setQrCardTitle] = useState('Scan di Sini');
@@ -129,11 +139,41 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
       const hiddenFlag = wifiHidden ? 'H:true;' : '';
       return `WIFI:T:${wifiAuth};S:${ssid};P:${pass};${hiddenFlag};`;
     }
+    if (qrMode === 'vcard') {
+      if (!vcardName.trim() && !vcardPhone.trim()) return '';
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0'];
+      if (vcardName.trim()) {
+        lines.push(`FN:${vcardName.trim()}`);
+        lines.push(`N:${vcardName.trim()};;;;`);
+      }
+      if (vcardOrg.trim()) lines.push(`ORG:${vcardOrg.trim()}`);
+      if (vcardTitle.trim()) lines.push(`TITLE:${vcardTitle.trim()}`);
+      if (vcardPhone.trim()) lines.push(`TEL;TYPE=CELL:${vcardPhone.trim()}`);
+      if (vcardEmail.trim()) lines.push(`EMAIL:${vcardEmail.trim()}`);
+      if (vcardWeb.trim()) lines.push(`URL:${vcardWeb.trim()}`);
+      lines.push('END:VCARD');
+      return lines.join('\n');
+    }
     if (qrMode === 'wa') {
       return waUrl;
     }
     return qrText.trim();
-  }, [qrMode, qrUrl, wifiSsid, wifiPass, wifiAuth, wifiHidden, waUrl, qrText]);
+  }, [
+    qrMode,
+    qrUrl,
+    wifiSsid,
+    wifiPass,
+    wifiAuth,
+    wifiHidden,
+    vcardName,
+    vcardOrg,
+    vcardTitle,
+    vcardPhone,
+    vcardEmail,
+    vcardWeb,
+    waUrl,
+    qrText,
+  ]);
 
   const activeTheme = useMemo(
     () => QR_THEMES.find((t) => t.id === qrThemeId) || QR_THEMES[0],
@@ -279,8 +319,11 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
         onClick: handleDownloadQrPng,
       });
     }
+  }, [subTab, waCopied, waUrl, qrMode, qrPayload, onRegisterPrimaryAction]);
+
+  useEffect(() => {
     return () => onRegisterPrimaryAction(null);
-  });
+  }, [onRegisterPrimaryAction]);
 
   const handleSelectPreset = (presetId: WaPresetId) => {
     setWaPreset(presetId);
@@ -499,10 +542,11 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Jenis Isi QR Code
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {[
                     { id: 'url' as QrMode, label: 'Tautan URL', icon: Link2 },
                     { id: 'wifi' as QrMode, label: 'Wi-Fi Tamu', icon: Wifi },
+                    { id: 'vcard' as QrMode, label: 'Kartu Nama', icon: UserSquare2 },
                     { id: 'text' as QrMode, label: 'Teks Bebas', icon: RefreshCw },
                     { id: 'wa' as QrMode, label: 'Link WA Tadi', icon: MessageCircle },
                   ].map((item) => {
@@ -513,7 +557,7 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
                         key={item.id}
                         type="button"
                         onClick={() => setQrMode(item.id)}
-                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-all whitespace-nowrap ${
                           active
                             ? 'border-blue-600 bg-blue-50 text-blue-900'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
@@ -597,6 +641,82 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
                     />
                     Jaringan Wi-Fi tersembunyi (Hidden SSID)
                   </label>
+                </div>
+              )}
+
+              {qrMode === 'vcard' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-600">
+                    Saat QR di-scan lewat kamera HP, tombol <strong>Simpan Kontak</strong> akan muncul otomatis.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Nama Lengkap
+                      </label>
+                      <input
+                        type="text"
+                        value={vcardName}
+                        onChange={(e) => setVcardName(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Nomor HP / WhatsApp
+                      </label>
+                      <input
+                        type="tel"
+                        value={vcardPhone}
+                        onChange={(e) => setVcardPhone(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Jabatan / Profesi
+                      </label>
+                      <input
+                        type="text"
+                        value={vcardTitle}
+                        onChange={(e) => setVcardTitle(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Perusahaan / Usaha
+                      </label>
+                      <input
+                        type="text"
+                        value={vcardOrg}
+                        onChange={(e) => setVcardOrg(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Email
+                      </label>
+                      <input
+                        type="email"
+                        value={vcardEmail}
+                        onChange={(e) => setVcardEmail(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Website / Portofolio
+                      </label>
+                      <input
+                        type="url"
+                        value={vcardWeb}
+                        onChange={(e) => setVcardWeb(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
