@@ -9,11 +9,14 @@ import {
   FileText,
   Image as ImageIcon,
   Menu,
+  MessageSquareQuote,
   Music,
   QrCode,
   Receipt,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
+  Type,
   X,
 } from 'lucide-react';
 import { CareerHubTool } from './components/CareerHubTool';
@@ -22,6 +25,9 @@ import { CreativeStudioTool } from './components/CreativeStudioTool';
 import { DigitalHacksTool } from './components/DigitalHacksTool';
 import { FinanceCalcTool } from './components/FinanceCalcTool';
 import { MediaStudioTool } from './components/MediaStudioTool';
+import { ReviewTestimonialTool } from './components/ReviewTestimonialTool';
+import { SellerAdminGenTool } from './components/SellerAdminGenTool';
+import { SocialContentGenTool } from './components/SocialContentGenTool';
 import { SocialHacksTool } from './components/SocialHacksTool';
 import { SplitBillTool } from './components/SplitBillTool';
 import { TextToolsModule } from './components/TextToolsModule';
@@ -74,17 +80,17 @@ const MODULES: NavModuleConfig[] = [
   {
     id: 'waktu-konverter',
     group: 'harian',
-    label: 'Tanggal, Waktu & Satuan',
-    shortDesc: 'Umur, hari kerja, zona waktu, dapur',
-    breadcrumb: 'Tanggal, Waktu & Konverter',
+    label: 'Tanggal, Waktu & Anti-Telat',
+    shortDesc: 'Umur, anti-telat, zona waktu, satuan',
+    breadcrumb: 'Tanggal, Waktu, Anti-Telat & Konverter',
     icon: Clock,
   },
   {
     id: 'hacks-sosial',
     group: 'hacks',
-    label: 'Hacks Sosial & Tongkrongan',
-    shortDesc: 'Roda putar, kocok arisan, LED, fill light',
-    breadcrumb: 'Hacks Sosial & Tongkrongan',
+    label: 'Hacks Sosial & Keputusan',
+    shortDesc: 'Roda putar, arisan, matriks, LED',
+    breadcrumb: 'Hacks Sosial, Matriks & Layar Penuh',
     icon: Disc3,
   },
   {
@@ -94,6 +100,30 @@ const MODULES: NavModuleConfig[] = [
     shortDesc: 'Bersih link, utas, dikte, resep, napas',
     breadcrumb: 'Hacks Digital & Media Sosial',
     icon: Sparkles,
+  },
+  {
+    id: 'sosmed-konten',
+    group: 'hacks',
+    label: 'Generator Sosmed & Konten',
+    shortDesc: 'Font bio, avatar inisial & nama toko',
+    breadcrumb: 'Generator Sosmed & Konten',
+    icon: Type,
+  },
+  {
+    id: 'jualan-admin',
+    group: 'hacks',
+    label: 'Generator Jualan & Admin',
+    shortDesc: 'Pricelist, barcode, UTM & dummy ID',
+    breadcrumb: 'Generator Jualan, Barcode & Data',
+    icon: ShoppingBag,
+  },
+  {
+    id: 'ulasan-ucapan',
+    group: 'hacks',
+    label: 'Ulasan, Testimoni & Ucapan',
+    shortDesc: 'Ulasan 5 kategori, kartu PNG & ucapan',
+    breadcrumb: 'Ulasan, Kartu Testimoni & Ucapan',
+    icon: MessageSquareQuote,
   },
   {
     id: 'studio',
@@ -388,6 +418,15 @@ export default function App() {
           )}
           {activeModule === 'hacks-digital' && (
             <DigitalHacksTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'sosmed-konten' && (
+            <SocialContentGenTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'jualan-admin' && (
+            <SellerAdminGenTool onRegisterPrimaryAction={registerPrimaryAction} />
+          )}
+          {activeModule === 'ulasan-ucapan' && (
+            <ReviewTestimonialTool onRegisterPrimaryAction={registerPrimaryAction} />
           )}
           {activeModule === 'studio' && (
             <MediaStudioTool onRegisterPrimaryAction={registerPrimaryAction} />

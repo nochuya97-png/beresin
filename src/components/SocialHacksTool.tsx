@@ -6,10 +6,13 @@ import {
   Maximize2,
   Monitor,
   Play,
+  Plus,
+  Scale,
   Shuffle,
   Sparkles,
   Sun,
   Trash2,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -18,7 +21,7 @@ interface SocialHacksToolProps {
   onRegisterPrimaryAction: (action: { label: string; onClick: () => void } | null) => void;
 }
 
-type SocialSubTab = 'wheel' | 'randomizer' | 'screen';
+type SocialSubTab = 'wheel' | 'randomizer' | 'screen' | 'matrix';
 
 const WHEEL_COLORS = [
   '#1D4ED8',
@@ -101,6 +104,23 @@ export const SocialHacksTool: React.FC<SocialHacksToolProps> = ({
 
   const [fullscreenMode, setFullscreenMode] = useState<'none' | 'banner' | 'softbox'>('none');
   const overlayDivRef = useRef<HTMLDivElement | null>(null);
+
+  // --- Sub-tab 4: Matriks Keputusan ---
+  const [matrixTitle, setMatrixTitle] = useState('Pilih Tawaran Kerja');
+  const [criteria, setCriteria] = useState<{ id: string; name: string; weight: number }[]>([
+    { id: 'c1', name: 'Gaji & Tunjangan', weight: 40 },
+    { id: 'c2', name: 'Jarak / Sistem Kerja', weight: 25 },
+    { id: 'c3', name: 'Peluang Karier & Belajar', weight: 20 },
+    { id: 'c4', name: 'Budaya & Work-Life Balance', weight: 15 },
+  ]);
+  const [options, setOptions] = useState<
+    { id: string; name: string; scores: Record<string, number> }[]
+  >([
+    { id: 'o1', name: 'Perusahaan A', scores: { c1: 8, c2: 6, c3: 9, c4: 7 } },
+    { id: 'o2', name: 'Perusahaan B', scores: { c1: 7, c2: 9, c3: 7, c4: 9 } },
+    { id: 'o3', name: 'Startup C (Remote)', scores: { c1: 9, c2: 10, c3: 8, c4: 6 } },
+  ]);
+  const [matrixCopied, setMatrixCopied] = useState(false);
 
   const wheelItems = useMemo(
     () =>
@@ -227,6 +247,43 @@ export const SocialHacksTool: React.FC<SocialHacksToolProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [fullscreenMode]);
 
+  const matrixAnalysis = useMemo(() => {
+    const totalWeight = criteria.reduce((s, c) => s + Math.max(0, c.weight), 0);
+    const ranked = options
+      .map((opt) => {
+        const weightedSum = criteria.reduce((s, c) => {
+          const w = totalWeight > 0 ? Math.max(0, c.weight) / totalWeight : 0;
+          const sc = Math.max(1, Math.min(10, opt.scores[c.id] ?? 5));
+          return s + w * sc * 10; // out of 100
+        }, 0);
+        return {
+          ...opt,
+          totalScore: Math.round(weightedSum * 10) / 10,
+        };
+      })
+      .sort((a, b) => b.totalScore - a.totalScore);
+    return { totalWeight, ranked };
+  }, [criteria, options]);
+
+  const handleCopyMatrix = async () => {
+    if (matrixAnalysis.ranked.length === 0) return;
+    const lines = [
+      `*Matriks Keputusan: ${matrixTitle || 'Perbandingan Pilihan'}*`,
+      `Kriteria: ${criteria.map((c) => `${c.name} (${c.weight}%)`).join(', ')}`,
+      '',
+      ...matrixAnalysis.ranked.map(
+        (opt, i) => `${i + 1}. ${opt.name} — Skor ${opt.totalScore}/100`
+      ),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setMatrixCopied(true);
+      window.setTimeout(() => setMatrixCopied(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
+
   useEffect(() => {
     if (subTab === 'wheel') {
       onRegisterPrimaryAction({
@@ -238,13 +295,30 @@ export const SocialHacksTool: React.FC<SocialHacksToolProps> = ({
         label: randMode === 'groups' ? 'Acak Kelompok Sekarang' : 'Kocok Pemenang',
         onClick: handleRunRandomizer,
       });
+    } else if (subTab === 'matrix') {
+      onRegisterPrimaryAction({
+        label: matrixCopied ? 'Hasil Tersalin' : 'Salin Hasil Keputusan',
+        onClick: handleCopyMatrix,
+      });
     } else {
       onRegisterPrimaryAction({
         label: 'Buka LED Layar Penuh',
         onClick: () => openFullscreenOverlay('banner'),
       });
     }
-  }, [subTab, isSpinning, randMode, wheelItems, wheelRotation, participantList, groupCount, winnerCount, onRegisterPrimaryAction]);
+  }, [
+    subTab,
+    isSpinning,
+    randMode,
+    wheelItems,
+    wheelRotation,
+    participantList,
+    groupCount,
+    winnerCount,
+    matrixCopied,
+    matrixAnalysis,
+    onRegisterPrimaryAction,
+  ]);
 
   useEffect(() => {
     return () => onRegisterPrimaryAction(null);
@@ -316,6 +390,7 @@ export const SocialHacksTool: React.FC<SocialHacksToolProps> = ({
             {[
               { id: 'wheel' as SocialSubTab, label: 'Roda Putar', icon: Disc3 },
               { id: 'randomizer' as SocialSubTab, label: 'Acak Tim & Arisan', icon: Users },
+              { id: 'matrix' as SocialSubTab, label: 'Matriks Keputusan', icon: Scale },
               { id: 'screen' as SocialSubTab, label: 'LED Banner & Softbox', icon: Monitor },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -839,6 +914,348 @@ export const SocialHacksTool: React.FC<SocialHacksToolProps> = ({
             <p className="text-[11px] text-slate-500 leading-relaxed">
               Tips: Naikkan kecerahan layar HP/laptop maksimal lalu nyalakan mode layar penuh di depan wajah saat meeting malam hari.
             </p>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'matrix' && (
+        <div className="space-y-6">
+          {/* Preset & Summary Top Bar */}
+          <div className="card-elevated p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Scale className="h-4 w-4 text-blue-700" />
+                  Matriks Keputusan Berbobot (Bandingkan Pilihan)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Tentukan bobot prioritas lalu beri skor tiap opsi (1–10) untuk mencari pilihan terbaik secara objektif.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  {
+                    title: 'Pilih Tawaran Kerja',
+                    crit: [
+                      { id: 'c1', name: 'Gaji & Tunjangan', weight: 40 },
+                      { id: 'c2', name: 'Jarak / WFH', weight: 25 },
+                      { id: 'c3', name: 'Peluang Karier', weight: 20 },
+                      { id: 'c4', name: 'Work-Life Balance', weight: 15 },
+                    ],
+                    opts: [
+                      { id: 'o1', name: 'Perusahaan A', scores: { c1: 8, c2: 6, c3: 9, c4: 7 } },
+                      { id: 'o2', name: 'Perusahaan B', scores: { c1: 7, c2: 9, c3: 7, c4: 9 } },
+                      { id: 'o3', name: 'Startup C', scores: { c1: 9, c2: 10, c3: 8, c4: 6 } },
+                    ],
+                  },
+                  {
+                    title: 'Pilih Kos-Kosan',
+                    crit: [
+                      { id: 'c1', name: 'Harga Sewa', weight: 35 },
+                      { id: 'c2', name: 'Jarak ke Kampus/Kantor', weight: 30 },
+                      { id: 'c3', name: 'Fasilitas & Kebersihan', weight: 25 },
+                      { id: 'c4', name: 'Keamanan & Parkir', weight: 10 },
+                    ],
+                    opts: [
+                      { id: 'o1', name: 'Kos Melati', scores: { c1: 9, c2: 7, c3: 6, c4: 7 } },
+                      { id: 'o2', name: 'Kos Senja', scores: { c1: 6, c2: 9, c3: 9, c4: 8 } },
+                    ],
+                  },
+                  {
+                    title: 'Beli Laptop / HP',
+                    crit: [
+                      { id: 'c1', name: 'Performa & Layar', weight: 35 },
+                      { id: 'c2', name: 'Harga & Value', weight: 30 },
+                      { id: 'c3', name: 'Daya Baterai', weight: 20 },
+                      { id: 'c4', name: 'Garansi Resmi', weight: 15 },
+                    ],
+                    opts: [
+                      { id: 'o1', name: 'Seri Pro', scores: { c1: 9, c2: 6, c3: 8, c4: 8 } },
+                      { id: 'o2', name: 'Seri Standar', scores: { c1: 7, c2: 9, c3: 9, c4: 8 } },
+                    ],
+                  },
+                ].map((preset) => (
+                  <button
+                    key={preset.title}
+                    type="button"
+                    onClick={() => {
+                      setMatrixTitle(preset.title);
+                      setCriteria(preset.crit);
+                      setOptions(preset.opts);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    {preset.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Judul Keputusan
+                </label>
+                <input
+                  type="text"
+                  value={matrixTitle}
+                  onChange={(e) => setMatrixTitle(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-900"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
+                <span>
+                  Total Bobot Kriteria:{' '}
+                  <strong
+                    className={`font-mono tabular-nums ${
+                      matrixAnalysis.totalWeight === 100 ? 'text-emerald-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {matrixAnalysis.totalWeight}%
+                  </strong>
+                  {matrixAnalysis.totalWeight !== 100 && ' (otomatis dinormalisasi saat hitung)'}
+                </span>
+                {matrixAnalysis.totalWeight !== 100 && matrixAnalysis.totalWeight > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const total = matrixAnalysis.totalWeight;
+                      setCriteria((prev) =>
+                        prev.map((c) => ({
+                          ...c,
+                          weight: Math.round((c.weight / total) * 100),
+                        }))
+                      );
+                    }}
+                    className="rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50"
+                  >
+                    Set ke 100%
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Ranked Results + Matrix Table */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Ranked Winner Cards */}
+            <div className="lg:col-span-4 space-y-3">
+              <div className="card-elevated p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <Trophy className="h-4 w-4 text-amber-600" />
+                    Peringkat Pilihan Terbaik
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleCopyMatrix}
+                    className="text-xs font-semibold text-blue-700 hover:underline"
+                  >
+                    {matrixCopied ? 'Tersalin' : 'Salin'}
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {matrixAnalysis.ranked.map((opt, idx) => (
+                    <div
+                      key={opt.id}
+                      className={`rounded-xl p-3.5 border ${
+                        idx === 0
+                          ? 'bg-[#0B1120] text-white border-slate-800'
+                          : 'bg-slate-50/70 text-slate-900 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p
+                            className={`text-[11px] font-semibold ${
+                              idx === 0 ? 'text-blue-300' : 'text-slate-500'
+                            }`}
+                          >
+                            Peringkat #{idx + 1}
+                          </p>
+                          <p className="font-display text-sm font-bold truncate">{opt.name}</p>
+                        </div>
+                        <span className="font-mono text-xl font-bold tabular-nums shrink-0">
+                          {opt.totalScore}
+                        </span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full rounded-full bg-slate-200/30 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            idx === 0 ? 'bg-emerald-400' : 'bg-blue-600'
+                          }`}
+                          style={{ width: `${Math.min(100, opt.totalScore)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Matrix Editor */}
+            <div className="lg:col-span-8 card-elevated p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Tabel Bobot & Skor (Skala 1–10)
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCriteria((prev) => [
+                        ...prev,
+                        { id: `c_${Date.now()}`, name: `Kriteria ${prev.length + 1}`, weight: 10 },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Kriteria
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOptions((prev) => [
+                        ...prev,
+                        {
+                          id: `o_${Date.now()}`,
+                          name: `Opsi ${String.fromCharCode(65 + prev.length)}`,
+                          scores: {},
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Pilihan
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3 text-left font-semibold min-w-[170px]">
+                        Kriteria & Bobot (%)
+                      </th>
+                      {options.map((opt) => (
+                        <th key={opt.id} className="py-2 px-2 text-center min-w-[120px]">
+                          <div className="flex items-center justify-center gap-1">
+                            <input
+                              type="text"
+                              value={opt.name}
+                              onChange={(e) =>
+                                setOptions((prev) =>
+                                  prev.map((o) =>
+                                    o.id === opt.id ? { ...o, name: e.target.value } : o
+                                  )
+                                )
+                              }
+                              className="w-24 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center font-bold text-slate-900"
+                            />
+                            {options.length > 2 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOptions((prev) => prev.filter((o) => o.id !== opt.id))
+                                }
+                                aria-label={`Hapus ${opt.name}`}
+                                className="p-1 text-slate-400 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {criteria.map((c) => (
+                      <tr key={c.id}>
+                        <td className="py-2.5 pr-3">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={c.name}
+                              onChange={(e) =>
+                                setCriteria((prev) =>
+                                  prev.map((x) =>
+                                    x.id === c.id ? { ...x, name: e.target.value } : x
+                                  )
+                                )
+                              }
+                              className="flex-1 min-w-[100px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-900"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={c.weight}
+                              onChange={(e) =>
+                                setCriteria((prev) =>
+                                  prev.map((x) =>
+                                    x.id === c.id
+                                      ? { ...x, weight: Math.max(0, Number(e.target.value) || 0) }
+                                      : x
+                                  )
+                                )
+                              }
+                              title="Bobot prioritas"
+                              className="w-14 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1.5 text-right font-mono font-bold tabular-nums"
+                            />
+                            {criteria.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCriteria((prev) => prev.filter((x) => x.id !== c.id))
+                                }
+                                aria-label={`Hapus kriteria ${c.name}`}
+                                className="p-1 text-slate-400 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        {options.map((opt) => {
+                          const val = opt.scores[c.id] ?? 5;
+                          return (
+                            <td key={opt.id} className="py-2.5 px-2 text-center">
+                              <div className="flex flex-col items-center gap-1">
+                                <input
+                                  type="range"
+                                  min={1}
+                                  max={10}
+                                  value={val}
+                                  onChange={(e) => {
+                                    const nextScore = Number(e.target.value);
+                                    setOptions((prev) =>
+                                      prev.map((o) =>
+                                        o.id === opt.id
+                                          ? { ...o, scores: { ...o.scores, [c.id]: nextScore } }
+                                          : o
+                                      )
+                                    );
+                                  }}
+                                  className="w-24 accent-blue-700"
+                                />
+                                <span className="font-mono font-bold text-slate-900 tabular-nums">
+                                  {val} / 10
+                                </span>
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       )}

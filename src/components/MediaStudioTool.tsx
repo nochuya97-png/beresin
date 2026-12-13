@@ -393,7 +393,9 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
   const [compressPdfFile, setCompressPdfFile] = useState<UploadedPdfItem | null>(null);
   const [compressPdfOrigPreview, setCompressPdfOrigPreview] = useState<string | null>(null);
   const [pdfCompMode, setPdfCompMode] = useState<PdfCompressionMode>('balanced');
-  const [pdfTargetKB, setPdfTargetKB] = useState<number>(1000);
+  const [pdfTargetKB, setPdfTargetKB] = useState<number>(1024);
+  const [pdfTargetUnit, setPdfTargetUnit] = useState<'KB' | 'MB'>('KB');
+  const [pdfTargetInput, setPdfTargetInput] = useState<string>('1000');
   const [pdfStripMeta, setPdfStripMeta] = useState<boolean>(true);
   const [pdfCompResult, setPdfCompResult] = useState<PdfCompressionResult | null>(null);
   const [pdfCompProgress, setPdfCompProgress] = useState<{ label: string; percent: number } | null>(
@@ -1920,22 +1922,22 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
                   {
                     id: 'balanced',
                     title: 'Seimbang Anti-Pecah (Rekomendasi)',
-                    desc: '160 DPI · Kualitas 84%. Mengecilkan PDF scan/foto secara drastis namun tulisan tetap tajam terbaca.',
+                    desc: '150 DPI · Kualitas 82%. Cepat 1 kali proses, mengecilkan PDF scan/foto secara drastis dengan tulisan tetap tajam.',
+                  },
+                  {
+                    id: 'target',
+                    title: 'Target Ukuran Kustom (Atur KB / MB)',
+                    desc: 'Tentukan ukuran hasil kompres yang kamu inginkan (misal 200 KB, 500 KB, 1.5 MB, atau 5 MB) dengan kalibrasi cepat.',
                   },
                   {
                     id: 'high-sharp',
                     title: 'Super Tajam untuk Cetak / Ijazah',
-                    desc: '200 DPI · Kualitas 88%. Menjaga detail kecil, stempel, dan tanda tangan tetap sangat jernih.',
+                    desc: '190 DPI · Kualitas 87%. Menjaga detail kecil, stempel, dan tanda tangan tetap sangat jernih.',
                   },
                   {
                     id: 'lossless',
                     title: 'Lossless Struktur (Teks 100% Vektor)',
                     desc: 'Membersihkan objek tak terpakai & memadatkan stream tanpa mengubah resolusi teks/gambar sedikit pun.',
-                  },
-                  {
-                    id: 'target',
-                    title: 'Target Ukuran Maksimal (CPNS / Lamaran)',
-                    desc: 'Mencari resolusi & ketajaman tertinggi yang tetap muat di bawah batas ukuran pilihanmu.',
                   },
                 ] as { id: PdfCompressionMode; title: string; desc: string }[]
               ).map((opt) => (
@@ -1956,42 +1958,123 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
             </div>
 
             {pdfCompMode === 'target' && (
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <label className="block text-xs font-medium text-slate-700">
-                  Batas Ukuran Target PDF
-                </label>
-                <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Target Ukuran Maksimal PDF
+                  </label>
+                  <span className="font-mono text-xs font-semibold text-blue-700 tabular-nums">
+                    {pdfTargetKB >= 1024
+                      ? `${(pdfTargetKB / 1024).toFixed(pdfTargetKB % 1024 === 0 ? 0 : 2)} MB`
+                      : `${pdfTargetKB} KB`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-5 gap-1.5">
                   {[
-                    { kb: 500, label: '≤ 500 KB' },
-                    { kb: 1000, label: '≤ 1 MB' },
-                    { kb: 2000, label: '≤ 2 MB' },
-                  ].map((p) => (
-                    <button
-                      key={p.kb}
-                      type="button"
-                      onClick={() => setPdfTargetKB(p.kb)}
-                      className={`rounded-lg border py-1.5 text-xs font-medium whitespace-nowrap ${
-                        pdfTargetKB === p.kb
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                    { kb: 200, unit: 'KB' as const, text: '200', label: '200 KB' },
+                    { kb: 500, unit: 'KB' as const, text: '500', label: '500 KB' },
+                    { kb: 1024, unit: 'MB' as const, text: '1', label: '1 MB' },
+                    { kb: 2048, unit: 'MB' as const, text: '2', label: '2 MB' },
+                    { kb: 5120, unit: 'MB' as const, text: '5', label: '5 MB' },
+                  ].map((p) => {
+                    const isActive = Math.abs(pdfTargetKB - p.kb) < 15;
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => {
+                          setPdfTargetKB(p.kb);
+                          setPdfTargetUnit(p.unit);
+                          setPdfTargetInput(p.text);
+                        }}
+                        className={`rounded-lg border py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                          isActive
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
                 </div>
+
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500">Atau kustom (KB):</span>
-                  <input
-                    type="number"
-                    min={150}
-                    max={20000}
-                    step={50}
-                    value={pdfTargetKB}
-                    onChange={(e) => setPdfTargetKB(Math.max(150, Number(e.target.value) || 500))}
-                    className="w-28 rounded-lg border border-slate-200 px-2.5 py-1.5 text-right font-mono text-xs tabular-nums focus:border-blue-600 focus:outline-none"
-                  />
+                  <span className="text-xs text-slate-600 shrink-0">Ukuran kustom:</span>
+                  <div className="flex flex-1 items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={pdfTargetUnit === 'KB' ? 50 : 0.1}
+                      max={pdfTargetUnit === 'KB' ? 51200 : 50}
+                      step={pdfTargetUnit === 'KB' ? 50 : 0.1}
+                      value={pdfTargetInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setPdfTargetInput(raw);
+                        const num = parseFloat(raw);
+                        if (!Number.isNaN(num) && num > 0) {
+                          const nextKb =
+                            pdfTargetUnit === 'MB' ? Math.round(num * 1024) : Math.round(num);
+                          setPdfTargetKB(Math.min(51200, Math.max(50, nextKb)));
+                        }
+                      }}
+                      onBlur={() => {
+                        const clamped = Math.min(51200, Math.max(50, pdfTargetKB));
+                        setPdfTargetKB(clamped);
+                        setPdfTargetInput(
+                          pdfTargetUnit === 'MB'
+                            ? String(Number((clamped / 1024).toFixed(2)))
+                            : String(clamped)
+                        );
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-right font-mono text-xs tabular-nums focus:border-blue-600 focus:outline-none"
+                    />
+                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+                      {(['KB', 'MB'] as const).map((unit) => (
+                        <button
+                          key={unit}
+                          type="button"
+                          onClick={() => {
+                            if (pdfTargetUnit === unit) return;
+                            setPdfTargetUnit(unit);
+                            setPdfTargetInput(
+                              unit === 'MB'
+                                ? String(Number((pdfTargetKB / 1024).toFixed(2)))
+                                : String(pdfTargetKB)
+                            );
+                          }}
+                          className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                            pdfTargetUnit === unit
+                              ? 'bg-white text-slate-900 shadow-2xs'
+                              : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          {unit}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
+
+                {compressPdfFile && (
+                  <p className="text-[11px] leading-relaxed text-slate-500 tabular-nums">
+                    {compressPdfFile.size <= pdfTargetKB * 1024
+                      ? `Ukuran file asli (${formatBytes(compressPdfFile.size)}) sudah berada di bawah target pilihanmu.`
+                      : `Dari ${formatBytes(compressPdfFile.size)} → target ≤ ${
+                          pdfTargetKB >= 1024
+                            ? `${(pdfTargetKB / 1024).toFixed(pdfTargetKB % 1024 === 0 ? 0 : 2)} MB`
+                            : `${pdfTargetKB} KB`
+                        } (perlu hemat ~${Math.max(
+                          1,
+                          Math.round(
+                            ((compressPdfFile.size - pdfTargetKB * 1024) /
+                              compressPdfFile.size) *
+                              100
+                          )
+                        )}%).`}
+                  </p>
+                )}
               </div>
             )}
 

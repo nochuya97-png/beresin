@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlarmClock,
   Calendar,
+  Check,
   Clock,
+  Copy,
   Globe2,
   Hourglass,
   Plus,
@@ -13,7 +16,7 @@ interface TimeConverterToolProps {
   onRegisterPrimaryAction: (action: { label: string; onClick: () => void } | null) => void;
 }
 
-type TimeSubTab = 'tanggal' | 'zona' | 'satuan';
+type TimeSubTab = 'tanggal' | 'zona' | 'satuan' | 'anti-telat';
 type UnitCategory = 'dapur' | 'tanah' | 'pixel';
 
 interface CountdownEvent {
@@ -168,6 +171,15 @@ export const TimeConverterTool: React.FC<TimeConverterToolProps> = ({
   const [pxFromUnit, setPxFromUnit] = useState<'cm' | 'mm' | 'in' | 'px'>('cm');
   const [pxDpi, setPxDpi] = useState<number>(300);
 
+  // --- Sub-tab 4: Kalkulator Anti-Telat ---
+  const [agendaName, setAgendaName] = useState('Meeting Pagi / Jadwal Kereta');
+  const [arriveTime, setArriveTime] = useState('09:00');
+  const [travelMinutes, setTravelMinutes] = useState(35);
+  const [trafficBufferMinutes, setTrafficBufferMinutes] = useState(15);
+  const [prepMinutes, setPrepMinutes] = useState(40);
+  const [wakeBufferMinutes, setWakeBufferMinutes] = useState(15);
+  const [antiTelatCopied, setAntiTelatCopied] = useState(false);
+
   useEffect(() => {
     try {
       localStorage.setItem(COUNTDOWN_STORAGE, JSON.stringify(countdowns));
@@ -243,6 +255,54 @@ export const TimeConverterTool: React.FC<TimeConverterToolProps> = ({
     setNewCdTitle('');
   };
 
+  const antiTelatSchedule = useMemo(() => {
+    const [hh, mm] = arriveTime.split(':').map(Number);
+    if (Number.isNaN(hh) || Number.isNaN(mm)) return null;
+    const arriveTotalMin = hh * 60 + mm;
+
+    const formatClock = (minsFromMidnight: number) => {
+      const dayShift = minsFromMidnight < 0 ? ' (kemarin)' : '';
+      const norm = ((minsFromMidnight % 1440) + 1440) % 1440;
+      const h = Math.floor(norm / 60);
+      const m = norm % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}${dayShift}`;
+    };
+
+    const departMin = arriveTotalMin - travelMinutes - trafficBufferMinutes;
+    const prepStartMin = departMin - prepMinutes;
+    const wakeMin = prepStartMin - wakeBufferMinutes;
+    const idealArriveMin = departMin + travelMinutes;
+    const totalLeadMin = arriveTotalMin - wakeMin;
+
+    return {
+      wakeClock: formatClock(wakeMin),
+      prepClock: formatClock(prepStartMin),
+      departClock: formatClock(departMin),
+      idealArriveClock: formatClock(idealArriveMin),
+      targetArriveClock: formatClock(arriveTotalMin),
+      totalLeadMin,
+    };
+  }, [arriveTime, travelMinutes, trafficBufferMinutes, prepMinutes, wakeBufferMinutes]);
+
+  const handleCopyAntiTelat = async () => {
+    if (!antiTelatSchedule) return;
+    const text = [
+      `*Jadwal Anti-Telat: ${agendaName.trim() || 'Agenda'}*`,
+      `• Jam Bangun / Alarm: ${antiTelatSchedule.wakeClock}`,
+      `• Mulai Mandi & Siap-Siap: ${antiTelatSchedule.prepClock}`,
+      `• Maksimal Keluar Rumah: ${antiTelatSchedule.departClock}`,
+      `• Tiba Ideal (sebelum buffer): ${antiTelatSchedule.idealArriveClock}`,
+      `• Wajib Tiba: ${antiTelatSchedule.targetArriveClock}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setAntiTelatCopied(true);
+      window.setTimeout(() => setAntiTelatCopied(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Hero Banner */}
@@ -264,6 +324,7 @@ export const TimeConverterTool: React.FC<TimeConverterToolProps> = ({
           <div className="inline-flex flex-wrap rounded-xl bg-slate-900/90 p-1.5 border border-slate-700/80 self-start gap-1">
             {[
               { id: 'tanggal' as TimeSubTab, label: 'Umur & Hari Kerja', icon: Calendar },
+              { id: 'anti-telat' as TimeSubTab, label: 'Kalkulator Anti-Telat', icon: AlarmClock },
               { id: 'zona' as TimeSubTab, label: 'Zona Waktu', icon: Globe2 },
               { id: 'satuan' as TimeSubTab, label: 'Konverter Satuan', icon: Ruler },
             ].map((tab) => {
@@ -846,6 +907,259 @@ export const TimeConverterTool: React.FC<TimeConverterToolProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {subTab === 'anti-telat' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 card-elevated p-5 sm:p-6 space-y-4">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
+                <AlarmClock className="h-4 w-4 text-blue-700" />
+                Hitung Mundur Jam Berangkat
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Masukkan jam wajib tiba dan durasi persiapan agar tidak telat meeting, kuliah, atau kereta.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                {
+                  label: 'Kereta / Bandara',
+                  agenda: 'Jadwal Kereta / Check-in',
+                  arrive: '08:30',
+                  travel: 50,
+                  traffic: 30,
+                  prep: 40,
+                  wake: 15,
+                },
+                {
+                  label: 'Meeting Kantor',
+                  agenda: 'Meeting Pagi Tim',
+                  arrive: '09:00',
+                  travel: 35,
+                  traffic: 15,
+                  prep: 40,
+                  wake: 15,
+                },
+                {
+                  label: 'Kuliah / Ujian',
+                  agenda: 'Ujian Pukul 07:30',
+                  arrive: '07:30',
+                  travel: 20,
+                  traffic: 10,
+                  prep: 30,
+                  wake: 15,
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setAgendaName(preset.agenda);
+                    setArriveTime(preset.arrive);
+                    setTravelMinutes(preset.travel);
+                    setTrafficBufferMinutes(preset.traffic);
+                    setPrepMinutes(preset.prep);
+                    setWakeBufferMinutes(preset.wake);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Nama Agenda
+                </label>
+                <input
+                  type="text"
+                  value={agendaName}
+                  onChange={(e) => setAgendaName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Jam Wajib Tiba
+                </label>
+                <input
+                  type="time"
+                  value={arriveTime}
+                  onChange={(e) => setArriveTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold text-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Estimasi Perjalanan (menit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={480}
+                  value={travelMinutes}
+                  onChange={(e) => setTravelMinutes(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Cadangan Macet / Parkir (menit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={trafficBufferMinutes}
+                  onChange={(e) =>
+                    setTrafficBufferMinutes(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Mandi, Berpakaian & Sarapan (menit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={prepMinutes}
+                  onChange={(e) => setPrepMinutes(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Jeda Bangun & Cek Barang (menit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={wakeBufferMinutes}
+                  onChange={(e) => setWakeBufferMinutes(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 card-elevated p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Jadwal Mundur: {agendaName.trim() || 'Agenda'}
+                </h2>
+                {antiTelatSchedule && (
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    Total waktu persiapan & perjalanan: {antiTelatSchedule.totalLeadMin} menit
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyAntiTelat}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                {antiTelatCopied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {antiTelatCopied ? 'Jadwal Tersalin!' : 'Salin ke WA / Catatan'}
+              </button>
+            </div>
+
+            {antiTelatSchedule && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-2xl bg-[#0B1120] text-white p-4">
+                    <p className="text-xs text-blue-300 font-semibold">Set Alarm Bangun Pukul</p>
+                    <p className="mt-1 font-mono text-3xl font-bold tabular-nums">
+                      {antiTelatSchedule.wakeClock}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Jeda santai {wakeBufferMinutes} menit sebelum mandi
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-blue-700 text-white p-4">
+                    <p className="text-xs text-blue-100 font-semibold">
+                      Maksimal Keluar Rumah Pukul
+                    </p>
+                    <p className="mt-1 font-mono text-3xl font-bold tabular-nums">
+                      {antiTelatSchedule.departClock}
+                    </p>
+                    <p className="mt-1 text-[11px] text-blue-100">
+                      Sudah termasuk cadangan macet {trafficBufferMinutes} menit
+                    </p>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-slate-50/60 px-4">
+                  {[
+                    {
+                      step: '01',
+                      label: 'Bangun Tidur & Cek Perlengkapan',
+                      note: `Durasi ${wakeBufferMinutes} menit`,
+                      time: antiTelatSchedule.wakeClock,
+                    },
+                    {
+                      step: '02',
+                      label: 'Mulai Mandi, Siap-Siap & Sarapan',
+                      note: `Durasi ${prepMinutes} menit`,
+                      time: antiTelatSchedule.prepClock,
+                    },
+                    {
+                      step: '03',
+                      label: 'Berangkat / Keluar Rumah',
+                      note: `Perjalanan ${travelMinutes} mnt + buffer ${trafficBufferMinutes} mnt`,
+                      time: antiTelatSchedule.departClock,
+                    },
+                    {
+                      step: '04',
+                      label: 'Estimasi Tiba Jika Jalanan Lancar',
+                      note: `Lebih awal ${trafficBufferMinutes} menit`,
+                      time: antiTelatSchedule.idealArriveClock,
+                    },
+                    {
+                      step: '05',
+                      label: 'Batas Jam Wajib Tiba',
+                      note: agendaName.trim() || 'Target tiba tepat waktu',
+                      time: antiTelatSchedule.targetArriveClock,
+                    },
+                  ].map((row) => (
+                    <div
+                      key={row.step}
+                      className="flex items-center justify-between gap-3 py-3 text-xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono text-[11px] font-bold text-slate-400">
+                          {row.step}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 truncate">{row.label}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{row.note}</p>
+                        </div>
+                      </div>
+                      <span className="font-mono text-sm font-bold text-slate-900 tabular-nums shrink-0">
+                        {row.time}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
