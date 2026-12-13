@@ -74,6 +74,7 @@ export type StudioSubTab =
   | 'watermark-sensor'
   | 'ttd-png'
   | 'kompres-pdf'
+  | 'atur-pdf'
   | 'gabung-pdf'
   | 'pecah-pdf'
   | 'gambar-ke-pdf'

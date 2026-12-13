@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import {
   Check,
   Copy,
+  CreditCard,
   Download,
   ExternalLink,
   Link2,
@@ -14,12 +15,13 @@ import {
   Wifi,
 } from 'lucide-react';
 import { QrImageReaderPanel } from './QrImageReaderPanel';
+import { QrisDynamicPanel } from './QrisDynamicPanel';
 
 interface WaQrToolProps {
   onRegisterPrimaryAction: (action: { label: string; onClick: () => void } | null) => void;
 }
 
-type SubTab = 'wa' | 'qr' | 'scan-qr';
+type SubTab = 'wa' | 'qr' | 'qris-dinamis' | 'scan-qr';
 type WaPresetId = 'jualan' | 'bayar' | 'hrd' | 'kustom';
 type QrMode = 'url' | 'wifi' | 'vcard' | 'text' | 'wa';
 type WifiAuth = 'WPA' | 'WEP' | 'nopass';
@@ -310,7 +312,7 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
   };
 
   useEffect(() => {
-    if (subTab === 'scan-qr') return;
+    if (subTab === 'scan-qr' || subTab === 'qris-dinamis') return;
     if (subTab === 'wa') {
       onRegisterPrimaryAction({
         label: waCopied ? 'Link WA Tersalin' : 'Salin Link wa.me',
@@ -345,10 +347,10 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
               100% Lokal Tanpa Pelacak Link
             </span>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Generator Link WA & QR Code
+              Generator Link WA, QR & QRIS Dinamis
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
-              Buat tautan wa.me lengkap dengan template pesan, QR Code statis untuk tautan/Wi-Fi/kontak, serta baca isi QR dari screenshot galeri HP.
+              Buat tautan wa.me lengkap dengan template pesan, QR Code statis (URL/Wi-Fi/kontak), ubah QRIS statis jadi ber-nominal otomatis, serta baca QR dari screenshot.
             </p>
           </div>
 
@@ -356,7 +358,7 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
             <button
               type="button"
               onClick={() => setSubTab('wa')}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 subTab === 'wa'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-300 hover:text-white'
@@ -368,7 +370,7 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
             <button
               type="button"
               onClick={() => setSubTab('qr')}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 subTab === 'qr'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-300 hover:text-white'
@@ -379,8 +381,20 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
             </button>
             <button
               type="button"
+              onClick={() => setSubTab('qris-dinamis')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                subTab === 'qris-dinamis'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <CreditCard className="h-4 w-4" />
+              QRIS Dinamis
+            </button>
+            <button
+              type="button"
               onClick={() => setSubTab('scan-qr')}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 subTab === 'scan-qr'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-300 hover:text-white'
@@ -395,6 +409,8 @@ export const WaQrTool: React.FC<WaQrToolProps> = ({ onRegisterPrimaryAction }) =
 
       {subTab === 'scan-qr' ? (
         <QrImageReaderPanel onRegisterPrimaryAction={onRegisterPrimaryAction} />
+      ) : subTab === 'qris-dinamis' ? (
+        <QrisDynamicPanel onRegisterPrimaryAction={onRegisterPrimaryAction} />
       ) : subTab === 'wa' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Builder */}

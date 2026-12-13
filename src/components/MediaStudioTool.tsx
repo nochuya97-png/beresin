@@ -9,6 +9,7 @@ import {
   FileArchive,
   FilePlus2,
   FileSearch,
+  FileStack,
   FlipHorizontal2,
   Image as ImageIcon,
   Info,
@@ -44,6 +45,7 @@ import {
 } from '../utils/pdfCompress';
 import { DocScanPanel } from './DocScanPanel';
 import { OcrExtractPanel } from './OcrExtractPanel';
+import { PdfOrganizePanel } from './PdfOrganizePanel';
 import { PdfSignPanel } from './PdfSignPanel';
 import { PhotoEnhancePanel } from './PhotoEnhancePanel';
 import { PhotoGridPanel } from './PhotoGridPanel';
@@ -903,7 +905,8 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
       subTab === 'ocr-teks' ||
       subTab === 'watermark-sensor' ||
       subTab === 'ttd-png' ||
-      subTab === 'ttd-pdf'
+      subTab === 'ttd-pdf' ||
+      subTab === 'atur-pdf'
     ) {
       return;
     }
@@ -994,7 +997,7 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/25 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 whitespace-nowrap shrink-0">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
-            <span>13 Alat · 100% Lokal di Perangkat</span>
+            <span>14 Alat · 100% Lokal di Perangkat</span>
           </div>
         </div>
 
@@ -1068,6 +1071,7 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
               {(
                 [
                   { id: 'kompres-pdf', label: 'Kompres PDF', sub: 'Anti-pecah', icon: FileArchive },
+                  { id: 'atur-pdf', label: 'Atur Halaman', sub: 'Putar · Susun', icon: FileStack },
                   { id: 'gabung-pdf', label: 'Gabung PDF', sub: 'Satukan PDF', icon: Layers },
                   { id: 'pecah-pdf', label: 'Pecah PDF', sub: 'Ambil hal.', icon: Scissors },
                   { id: 'gambar-ke-pdf', label: 'Gambar ke PDF', sub: 'Foto ke PDF', icon: FilePlus2 },
@@ -1182,6 +1186,14 @@ export const MediaStudioTool: React.FC<MediaStudioToolProps> = ({ onRegisterPrim
       <div className={subTab === 'ttd-pdf' ? 'block' : 'hidden'}>
         <PdfSignPanel
           isActive={subTab === 'ttd-pdf'}
+          onDownloadReady={onRegisterPrimaryAction}
+        />
+      </div>
+
+      {/* ================= SUB-TAB: ATUR HALAMAN PDF (Preserved mounted) ================= */}
+      <div className={subTab === 'atur-pdf' ? 'block' : 'hidden'}>
+        <PdfOrganizePanel
+          isActive={subTab === 'atur-pdf'}
           onDownloadReady={onRegisterPrimaryAction}
         />
       </div>

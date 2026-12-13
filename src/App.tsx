@@ -56,9 +56,9 @@ const MODULES: NavModuleConfig[] = [
   {
     id: 'wa-qr',
     group: 'harian',
-    label: 'WA, QR & Link',
-    shortDesc: 'Link wa.me, QR Wi-Fi & vCard PNG',
-    breadcrumb: 'Generator WA, QR & Link Instan',
+    label: 'WA, QR & QRIS',
+    shortDesc: 'Link wa.me, QR & QRIS Dinamis',
+    breadcrumb: 'Generator WA, QR & QRIS Dinamis',
     icon: QrCode,
   },
   {
@@ -129,7 +129,7 @@ const MODULES: NavModuleConfig[] = [
     id: 'studio',
     group: 'dokumen',
     label: 'Olah Gambar, OCR & PDF',
-    shortDesc: 'Scan dokumen, OCR teks, TTD, pas foto',
+    shortDesc: 'Kompres, atur/putar PDF, OCR & TTD',
     breadcrumb: 'Olah Gambar, OCR & PDF',
     icon: ImageIcon,
   },
