@@ -194,71 +194,246 @@ function encodeEan13(rawInput: string): {
 }
 
 // --- Indonesian Dummy Data Generator ---
-const ID_FIRST_NAMES = [
-  'Andi', 'Budi', 'Citra', 'Dina', 'Eka', 'Fajar', 'Gita', 'Hana', 'Indra', 'Joko',
-  'Kartika', 'Lestari', 'Maulana', 'Nadia', 'Oki', 'Putri', 'Raka', 'Sinta', 'Taufik', 'Wulan',
-  'Bagas', 'Dewi', 'Galih', 'Intan', 'Nugroho', 'Ratna', 'Surya', 'Yusuf',
+type DummyGenderFilter = 'mix' | 'cowok' | 'cewek';
+
+const ID_MALE_FIRST_NAMES = [
+  'Andi', 'Bagas', 'Budi', 'Dimas', 'Fajar', 'Galih', 'Gilang', 'Hendra',
+  'Ilham', 'Indra', 'Joko', 'Maulana', 'Naufal', 'Nugroho', 'Oki', 'Raka',
+  'Reza', 'Rizky', 'Satria', 'Surya', 'Taufik', 'Wahyu', 'Yoga', 'Yusuf',
 ];
-const ID_LAST_NAMES = [
-  'Pratama', 'Wijaya', 'Saputra', 'Rahmawati', 'Santoso', 'Kurniawan', 'Permata', 'Hidayat',
-  'Nugraha', 'Kusuma', 'Utami', 'Mahendra', 'Wibowo', 'Handayani', 'Setiawan', 'Lestari',
+
+const ID_FEMALE_FIRST_NAMES = [
+  'Aulia', 'Citra', 'Dewi', 'Dina', 'Farah', 'Gita', 'Hana', 'Intan',
+  'Kartika', 'Keisha', 'Lestari', 'Maya', 'Nabila', 'Nadia', 'Putri', 'Ratna',
+  'Rina', 'Salsa', 'Sinta', 'Syifa', 'Tari', 'Tiara', 'Vina', 'Wulan',
 ];
-const ID_STREETS = [
-  'Jl. Merdeka', 'Jl. Sudirman', 'Jl. Ahmad Yani', 'Jl. Diponegoro', 'Jl. Kemang Raya',
-  'Jl. Melati No.', 'Jl. Gatot Subroto', 'Jl. Cempaka Putih', 'Jl. Dago', 'Jl. Malioboro',
+
+const ID_MALE_LAST_NAMES = [
+  'Pratama', 'Saputra', 'Wijaya', 'Santoso', 'Kurniawan', 'Hidayat', 'Nugraha', 'Mahendra',
+  'Wibowo', 'Setiawan', 'Ramadhan', 'Hakim', 'Firmansyah', 'Kusuma', 'Permana', 'Fauzan',
 ];
-const ID_CITIES = [
-  { city: 'Jakarta Selatan', prov: 'DKI Jakarta', zip: '12730', nikPrefix: '3174' },
-  { city: 'Bandung', prov: 'Jawa Barat', zip: '40132', nikPrefix: '3273' },
-  { city: 'Surabaya', prov: 'Jawa Timur', zip: '60271', nikPrefix: '3578' },
-  { city: 'Yogyakarta', prov: 'DI Yogyakarta', zip: '55281', nikPrefix: '3471' },
-  { city: 'Semarang', prov: 'Jawa Tengah', zip: '50241', nikPrefix: '3374' },
-  { city: 'Medan', prov: 'Sumatera Utara', zip: '20112', nikPrefix: '1271' },
-  { city: 'Makassar', prov: 'Sulawesi Selatan', zip: '90111', nikPrefix: '7371' },
-  { city: 'Denpasar', prov: 'Bali', zip: '80113', nikPrefix: '5171' },
+
+const ID_FEMALE_LAST_NAMES = [
+  'Rahmawati', 'Permata', 'Utami', 'Handayani', 'Lestari', 'Puspita', 'Maharani', 'Sari',
+  'Ananda', 'Kusuma', 'Wulandari', 'Azzahra', 'Pratiwi', 'Ningsih', 'Safitri', 'Anggraini',
 ];
+
+interface IndonesianCityInfo {
+  id: string;
+  city: string;
+  prov: string;
+  zip: string;
+  nikPrefix: string;
+  plateCode: string;
+  streets: string[];
+}
+
+const ID_CITIES: IndonesianCityInfo[] = [
+  {
+    id: 'jaksel',
+    city: 'Jakarta Selatan',
+    prov: 'DKI Jakarta',
+    zip: '12730',
+    nikPrefix: '3174',
+    plateCode: 'B',
+    streets: ['Jl. Kemang Raya', 'Jl. TB Simatupang', 'Jl. Fatmawati', 'Jl. Senopati', 'Jl. Radio Dalam'],
+  },
+  {
+    id: 'jakpus',
+    city: 'Jakarta Pusat',
+    prov: 'DKI Jakarta',
+    zip: '10110',
+    nikPrefix: '3171',
+    plateCode: 'B',
+    streets: ['Jl. MH Thamrin', 'Jl. Cikini Raya', 'Jl. KH Agus Salim', 'Jl. Cempaka Putih', 'Jl. Kramat Raya'],
+  },
+  {
+    id: 'bandung',
+    city: 'Bandung',
+    prov: 'Jawa Barat',
+    zip: '40132',
+    nikPrefix: '3273',
+    plateCode: 'D',
+    streets: ['Jl. Ir. H. Juanda (Dago)', 'Jl. Braga', 'Jl. LLRE Martadinata', 'Jl. Setiabudi', 'Jl. Buah Batu'],
+  },
+  {
+    id: 'bogor',
+    city: 'Bogor',
+    prov: 'Jawa Barat',
+    zip: '16128',
+    nikPrefix: '3271',
+    plateCode: 'F',
+    streets: ['Jl. Pajajaran', 'Jl. Suryakencana', 'Jl. Ahmad Yani', 'Jl. Sholeh Iskandar'],
+  },
+  {
+    id: 'bekasi',
+    city: 'Bekasi',
+    prov: 'Jawa Barat',
+    zip: '17141',
+    nikPrefix: '3275',
+    plateCode: 'B',
+    streets: ['Jl. Ahmad Yani', 'Jl. Kalimalang', 'Jl. Cut Meutia', 'Jl. Boulevard Barat'],
+  },
+  {
+    id: 'tangerang',
+    city: 'Tangerang',
+    prov: 'Banten',
+    zip: '15111',
+    nikPrefix: '3671',
+    plateCode: 'B',
+    streets: ['Jl. Jenderal Sudirman', 'Jl. Kisamaun', 'Jl. BSD Raya Utama', 'Jl. Alam Sutera Boulevard'],
+  },
+  {
+    id: 'surabaya',
+    city: 'Surabaya',
+    prov: 'Jawa Timur',
+    zip: '60271',
+    nikPrefix: '3578',
+    plateCode: 'L',
+    streets: ['Jl. Tunjungan', 'Jl. Raya Darmo', 'Jl. Basuki Rahmat', 'Jl. Pemuda', 'Jl. HR Muhammad'],
+  },
+  {
+    id: 'malang',
+    city: 'Malang',
+    prov: 'Jawa Timur',
+    zip: '65111',
+    nikPrefix: '3573',
+    plateCode: 'N',
+    streets: ['Jl. Besar Ijen', 'Jl. Soekarno Hatta', 'Jl. Kawi', 'Jl. Veteran'],
+  },
+  {
+    id: 'yogyakarta',
+    city: 'Yogyakarta',
+    prov: 'DI Yogyakarta',
+    zip: '55281',
+    nikPrefix: '3471',
+    plateCode: 'AB',
+    streets: ['Jl. Malioboro', 'Jl. Kaliurang', 'Jl. Affandi (Gejayan)', 'Jl. Laksda Adisucipto', 'Jl. Prawirotaman'],
+  },
+  {
+    id: 'semarang',
+    city: 'Semarang',
+    prov: 'Jawa Tengah',
+    zip: '50241',
+    nikPrefix: '3374',
+    plateCode: 'H',
+    streets: ['Jl. Pandanaran', 'Jl. Pemuda', 'Jl. Pahlawan', 'Jl. Setiabudi'],
+  },
+  {
+    id: 'solo',
+    city: 'Surakarta (Solo)',
+    prov: 'Jawa Tengah',
+    zip: '57131',
+    nikPrefix: '3372',
+    plateCode: 'AD',
+    streets: ['Jl. Slamet Riyadi', 'Jl. Adi Sucipto', 'Jl. Urip Sumoharjo', 'Jl. Dr. Moewardi'],
+  },
+  {
+    id: 'medan',
+    city: 'Medan',
+    prov: 'Sumatera Utara',
+    zip: '20112',
+    nikPrefix: '1271',
+    plateCode: 'BK',
+    streets: ['Jl. Sisingamangaraja', 'Jl. Gatot Subroto', 'Jl. Iskandar Muda', 'Jl. Setiabudi'],
+  },
+  {
+    id: 'palembang',
+    city: 'Palembang',
+    prov: 'Sumatera Selatan',
+    zip: '30135',
+    nikPrefix: '1671',
+    plateCode: 'BG',
+    streets: ['Jl. Jenderal Sudirman', 'Jl. Kapten A. Rivai', 'Jl. Demang Lebar Daun'],
+  },
+  {
+    id: 'makassar',
+    city: 'Makassar',
+    prov: 'Sulawesi Selatan',
+    zip: '90111',
+    nikPrefix: '7371',
+    plateCode: 'DD',
+    streets: ['Jl. Ahmad Yani', 'Jl. AP Pettarani', 'Jl. Penghibur', 'Jl. Perintis Kemerdekaan'],
+  },
+  {
+    id: 'denpasar',
+    city: 'Denpasar',
+    prov: 'Bali',
+    zip: '80113',
+    nikPrefix: '5171',
+    plateCode: 'DK',
+    streets: ['Jl. Teuku Umar', 'Jl. Gatot Subroto', 'Jl. Hayam Wuruk', 'Jl. Sunset Road'],
+  },
+  {
+    id: 'balikpapan',
+    city: 'Balikpapan',
+    prov: 'Kalimantan Timur',
+    zip: '76114',
+    nikPrefix: '6471',
+    plateCode: 'KT',
+    streets: ['Jl. Jenderal Sudirman', 'Jl. MT Haryono', 'Jl. Soekarno Hatta'],
+  },
+];
+
 const ID_COMPANIES = [
   'PT Nusantara Karya', 'CV Berkah Mandiri', 'Studio Senja Digital', 'PT Sinar Harapan',
   'Kopi Loka Indonesia', 'CV Mitra Jaya', 'PT Cakra Teknologi', 'Kios Bahan Pangan',
 ];
 const ID_PHONE_PREFIXES = ['0812', '0813', '0821', '0852', '0857', '0878', '0896'];
 
-const ID_PARAGRAPH_TOPICS: Record<'umum' | 'umkm' | 'edukasi', string[]> = {
-  umum: [
-    'Pengelolaan jadwal kerja yang terstruktur membantu tim kecil menyelesaikan proyek tepat waktu tanpa perlu lembur berlebihan. Setiap anggota dapat memantau prioritas harian dan berkoordinasi secara ringkas melalui satu dokumen bersama.',
-    'Di tengah aktivitas perkotaan yang padat, penggunaan alat bantu digital yang ringan dan langsung berjalan di browser membuat pekerjaan administrasi terasa jauh lebih praktis. Pengguna cukup membuka halaman kerja, mengisi data seperlunya, lalu mengunduh hasilnya.',
-    'Kolaborasi lintas kota kini semakin lazim dilakukan oleh berbagai perusahaan maupun pekerja lepas di Indonesia. Komunikasi yang jelas, catatan rapat yang rapi, serta transparansi tenggat waktu menjadi kunci utama agar semua pihak tetap sejalan.',
-  ],
-  umkm: [
-    'Pelaku usaha kuliner dan toko online sering membutuhkan materi promosi yang cepat diperbarui setiap minggu. Daftar harga yang jelas, foto produk yang bersih, serta tautan pemesanan WhatsApp yang rapi terbukti meningkatkan kepercayaan calon pembeli.',
-    'Selain menjaga kualitas rasa dan kemasan, pencatatan harga pokok produksi yang akurat membantu pemilik usaha menentukan margin keuntungan yang sehat. Dengan perhitungan biaya bahan dan kemasan yang jelas, promo diskon tetap aman dijalankan.',
-    'Pelayanan pelanggan yang ramah dimulai dari informasi yang mudah dipahami sejak awal. Cantumkan varian ukuran, estimasi pengiriman, dan metode pembayaran secara terstruktur agar pembeli tidak ragu untuk melakukan transaksi.',
-  ],
-  edukasi: [
-    'Membiasakan teknik belajar bertahap dengan jeda istirahat teratur membantu menjaga konsentrasi lebih lama dibandingkan membaca materi berjam-jam tanpa henti. Metode fokus dua puluh lima menit sering menjadi pilihan efektif bagi mahasiswa.',
-    'Pembuatan purwarupa antarmuka aplikasi membutuhkan data contoh yang realistis agar tata letak tabel, kartu profil, dan formulir dapat diuji dengan baik sebelum diluncurkan ke pengguna sungguhan.',
-    'Literasi digital tidak hanya berkaitan dengan kecepatan mencari informasi, tetapi juga kemampuan memeriksa ulang kebenaran tautan, menjaga privasi dokumen pribadi, dan memanfaatkan perangkat lunak secara bijak.',
-  ],
-};
-
 interface DummyPersonRow {
   nama: string;
+  gender: 'Laki-laki' | 'Perempuan';
   hp: string;
   email: string;
+  domisili: string;
   alamat: string;
   usaha: string;
   nikSimulasi: string;
 }
 
-function generateDummyPeople(count: number): DummyPersonRow[] {
+interface DummyBizTestBundle {
+  invoice: string;
+  resiJne: string;
+  resiJnt: string;
+  resiSicepat: string;
+  vaBca: string;
+  vaMandiri: string;
+  npwpSimulasi: string;
+  platNomor: string;
+  orderRingkas: string;
+}
+
+function generateDummyPeople(
+  count: number,
+  genderFilter: DummyGenderFilter = 'mix',
+  cityFilter = 'semua'
+): DummyPersonRow[] {
   const rows: DummyPersonRow[] = [];
   const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
   const pad2 = (n: number) => String(n).padStart(2, '0');
 
+  const cityPool =
+    cityFilter === 'semua'
+      ? ID_CITIES
+      : ID_CITIES.filter((c) => c.id === cityFilter);
+  const safeCityPool = cityPool.length > 0 ? cityPool : ID_CITIES;
+
   for (let i = 0; i < count; i++) {
-    const first = pick(ID_FIRST_NAMES);
-    const last = pick(ID_LAST_NAMES);
+    const isFemale =
+      genderFilter === 'cewek'
+        ? true
+        : genderFilter === 'cowok'
+          ? false
+          : i % 2 === 1
+            ? Math.random() > 0.25
+            : Math.random() > 0.75;
+
+    const first = isFemale ? pick(ID_FEMALE_FIRST_NAMES) : pick(ID_MALE_FIRST_NAMES);
+    const last = isFemale ? pick(ID_FEMALE_LAST_NAMES) : pick(ID_MALE_LAST_NAMES);
     const nama = `${first} ${last}`;
+    const gender: 'Laki-laki' | 'Perempuan' = isFemale ? 'Perempuan' : 'Laki-laki';
+
     const prefix = pick(ID_PHONE_PREFIXES);
     const mid = Math.floor(1000 + Math.random() * 9000);
     const tail = Math.floor(1000 + Math.random() * 9000);
@@ -266,21 +441,64 @@ function generateDummyPeople(count: number): DummyPersonRow[] {
     const numSuffix = Math.floor(10 + Math.random() * 89);
     const email = `${first.toLowerCase()}.${last.toLowerCase()}${numSuffix}@contoh.id`;
 
-    const loc = pick(ID_CITIES);
-    const street = pick(ID_STREETS);
+    const loc = pick(safeCityPool);
+    const street = pick(loc.streets);
     const houseNo = Math.floor(1 + Math.random() * 140);
-    const alamat = `${street} ${houseNo}, ${loc.city}, ${loc.prov} ${loc.zip}`;
+    const domisili = `${loc.city}, ${loc.prov}`;
+    const alamat = `${street} No. ${houseNo}, ${loc.city}, ${loc.prov} ${loc.zip}`;
     const usaha = pick(ID_COMPANIES);
 
-    const dd = pad2(Math.floor(1 + Math.random() * 28));
+    const birthDay = Math.floor(1 + Math.random() * 28);
+    // Konvensi NIK Indonesia: tanggal lahir perempuan ditambah 40
+    const dd = pad2(isFemale ? birthDay + 40 : birthDay);
     const mm = pad2(Math.floor(1 + Math.random() * 12));
-    const yy = pad2(Math.floor(80 + Math.random() * 25) % 100);
+    const yy = pad2(Math.floor(82 + Math.random() * 22) % 100);
     const seq = String(Math.floor(1 + Math.random() * 9999)).padStart(4, '0');
     const nikSimulasi = `${loc.nikPrefix}01${dd}${mm}${yy}${seq}`;
 
-    rows.push({ nama, hp, email, alamat, usaha, nikSimulasi });
+    rows.push({ nama, gender, hp, email, domisili, alamat, usaha, nikSimulasi });
   }
   return rows;
+}
+
+function generateDummyBizBundle(cityFilter = 'semua'): DummyBizTestBundle {
+  const randDigits = (len: number) =>
+    Array.from({ length: len }, () => Math.floor(Math.random() * 10)).join('');
+  const randLetters = (len: number) => {
+    const chars = 'ABCDEFGHJKLMNPRSTUVWXYZ';
+    return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  };
+  const loc =
+    cityFilter === 'semua'
+      ? ID_CITIES[Math.floor(Math.random() * ID_CITIES.length)]
+      : ID_CITIES.find((c) => c.id === cityFilter) || ID_CITIES[0];
+
+  const now = new Date();
+  const yyyymmdd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+
+  const sampleProducts = [
+    { name: 'Paket Kopi Susu Literan + Croissant', price: 98000 },
+    { name: 'Kemeja Linen Oversize (L)', price: 169000 },
+    { name: 'Skincare Barrier Serum 30ml', price: 125000 },
+    { name: 'Tas Ransel Laptop 15 Inch', price: 245000 },
+  ];
+  const prod = sampleProducts[Math.floor(Math.random() * sampleProducts.length)];
+  const methods = ['QRIS Instan', 'BCA Virtual Account', 'Transfer Bank Mandiri', 'COD Kurir'];
+  const method = methods[Math.floor(Math.random() * methods.length)];
+
+  return {
+    invoice: `INV/${yyyymmdd}/MPL/${randDigits(6)}`,
+    resiJne: `JNE01${randDigits(10)}`,
+    resiJnt: `JP${randDigits(10)}`,
+    resiSicepat: `004${randDigits(9)}`,
+    vaBca: `39010812${randDigits(8)}`,
+    vaMandiri: `88908${randDigits(11)}`,
+    npwpSimulasi: `${loc.nikPrefix.slice(0, 2)}.${randDigits(3)}.${randDigits(3)}.${randDigits(1)}-${randDigits(3)}.000`,
+    platNomor: `${loc.plateCode} ${Math.floor(1000 + Math.random() * 8999)} ${randLetters(3)} (${loc.city})`,
+    orderRingkas: `${prod.name} · ${formatRupiah(prod.price)} · ${method} · Tujuan ${loc.city}`,
+  };
 }
 
 export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
@@ -322,10 +540,15 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
 
   // --- Sub-tab 4: Dummy Data Indonesia ---
   const [dummyCount, setDummyCount] = useState(5);
-  const [dummyRows, setDummyRows] = useState<DummyPersonRow[]>(() => generateDummyPeople(5));
+  const [dummyGender, setDummyGender] = useState<DummyGenderFilter>('mix');
+  const [dummyCity, setDummyCity] = useState<string>('semua');
+  const [dummyRows, setDummyRows] = useState<DummyPersonRow[]>(() =>
+    generateDummyPeople(5, 'mix', 'semua')
+  );
   const [dummyFormat, setDummyFormat] = useState<'text' | 'json' | 'csv'>('text');
-  const [paraTopic, setParaTopic] = useState<'umum' | 'umkm' | 'edukasi'>('umkm');
-  const [paraCount, setParaCount] = useState(2);
+  const [dummyBizBundle, setDummyBizBundle] = useState<DummyBizTestBundle>(() =>
+    generateDummyBizBundle('semua')
+  );
 
   const copyToClipboard = async (val: string, key: string) => {
     if (!val) return;
@@ -647,29 +870,22 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
       return JSON.stringify(dummyRows, null, 2);
     }
     if (dummyFormat === 'csv') {
-      const header = 'Nama,No_HP,Email,Alamat,Perusahaan,NIK_Simulasi';
+      const header = 'Nama,Gender,No_HP,Email,Domisili,Alamat,Perusahaan,NIK_Simulasi';
       const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
       const body = dummyRows.map((r) =>
-        [r.nama, r.hp, r.email, r.alamat, r.usaha, r.nikSimulasi].map(esc).join(',')
+        [r.nama, r.gender, r.hp, r.email, r.domisili, r.alamat, r.usaha, r.nikSimulasi]
+          .map(esc)
+          .join(',')
       );
       return [header, ...body].join('\n');
     }
     return dummyRows
       .map(
         (r, i) =>
-          `${i + 1}. ${r.nama}\n   HP: ${r.hp} | Email: ${r.email}\n   Alamat: ${r.alamat}\n   Usaha: ${r.usaha} | NIK Simulasi: ${r.nikSimulasi}`
+          `${i + 1}. ${r.nama} (${r.gender})\n   HP: ${r.hp} | Email: ${r.email}\n   Domisili: ${r.domisili}\n   Alamat: ${r.alamat}\n   Usaha: ${r.usaha} | NIK Simulasi: ${r.nikSimulasi}`
       )
       .join('\n\n');
   }, [dummyRows, dummyFormat]);
-
-  const dummyParagraphText = useMemo(() => {
-    const pool = ID_PARAGRAPH_TOPICS[paraTopic];
-    const out: string[] = [];
-    for (let i = 0; i < paraCount; i++) {
-      out.push(pool[i % pool.length]);
-    }
-    return out.join('\n\n');
-  }, [paraTopic, paraCount]);
 
   useEffect(() => {
     if (subTab === 'pricelist') {
@@ -690,7 +906,10 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
     } else {
       onRegisterPrimaryAction({
         label: 'Acak Data Contoh Baru',
-        onClick: () => setDummyRows(generateDummyPeople(dummyCount)),
+        onClick: () => {
+          setDummyRows(generateDummyPeople(dummyCount, dummyGender, dummyCity));
+          setDummyBizBundle(generateDummyBizBundle(dummyCity));
+        },
       });
     }
   }, [
@@ -706,6 +925,8 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
     barcodeType,
     encodedBarcode.displayCode,
     dummyCount,
+    dummyGender,
+    dummyCity,
     onRegisterPrimaryAction,
   ]);
 
@@ -1282,50 +1503,25 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
       {/* Sub-tab 4: Dummy Data Indonesia */}
       {subTab === 'dummy' && (
         <div className="space-y-6">
-          {/* Structured Indonesian Dummy Data */}
-          <div className="card-elevated p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Structured Indonesian Dummy Data with Gender & Domisili Customizer */}
+          <div className="card-elevated p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
-                  Data Contoh Indonesia (Untuk Mockup & Tes Formulir)
+                  Data Profil & Identitas Indonesia (Fiktif)
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Semua nama, nomor HP, alamat, dan NIK simulasi digenerate acak secara lokal (fiktif).
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Kustomisasi gender nama (cewek, cowok, atau mix) dan domisili kota — kode pos serta prefix NIK simulasi otomatis menyesuaikan.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={dummyCount}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    setDummyCount(n);
-                    setDummyRows(generateDummyPeople(n));
-                  }}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
-                >
-                  <option value={1}>1 Data</option>
-                  <option value={5}>5 Data</option>
-                  <option value={10}>10 Data</option>
-                  <option value={20}>20 Data</option>
-                </select>
-                <div className="inline-flex rounded-lg bg-slate-100 p-0.5">
-                  {(['text', 'json', 'csv'] as const).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => setDummyFormat(fmt)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold uppercase ${
-                        dummyFormat === fmt ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                      }`}
-                    >
-                      {fmt}
-                    </button>
-                  ))}
-                </div>
                 <button
                   type="button"
-                  onClick={() => setDummyRows(generateDummyPeople(dummyCount))}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                  onClick={() => {
+                    setDummyRows(generateDummyPeople(dummyCount, dummyGender, dummyCity));
+                    setDummyBizBundle(generateDummyBizBundle(dummyCity));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 whitespace-nowrap"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Acak Baru
@@ -1333,7 +1529,7 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
                 <button
                   type="button"
                   onClick={() => copyToClipboard(dummyFormattedText, 'dummy-data')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
                 >
                   {copiedKey === 'dummy-data' ? (
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -1345,60 +1541,172 @@ export const SellerAdminGenTool: React.FC<SellerAdminGenToolProps> = ({
               </div>
             </div>
 
-            <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-xs text-slate-800 max-h-72 overflow-y-auto select-all">
+            {/* Filter & Customization Bar */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+              <div className="md:col-span-4 space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Gender Nama
+                </label>
+                <div className="grid grid-cols-3 rounded-lg bg-slate-200/70 p-0.5 gap-0.5">
+                  {(
+                    [
+                      { id: 'mix', label: 'Mix' },
+                      { id: 'cowok', label: 'Cowok' },
+                      { id: 'cewek', label: 'Cewek' },
+                    ] as { id: DummyGenderFilter; label: string }[]
+                  ).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        setDummyGender(g.id);
+                        setDummyRows(generateDummyPeople(dummyCount, g.id, dummyCity));
+                      }}
+                      className={`rounded-md py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        dummyGender === g.id
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="md:col-span-4 space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Domisili / Kota
+                </label>
+                <select
+                  value={dummyCity}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setDummyCity(nextCity);
+                    setDummyRows(generateDummyPeople(dummyCount, dummyGender, nextCity));
+                    setDummyBizBundle(generateDummyBizBundle(nextCity));
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
+                >
+                  <option value="semua">Semua Kota (Acak Indonesia)</option>
+                  {ID_CITIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.city} — {c.prov}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Jumlah Data
+                </label>
+                <select
+                  value={dummyCount}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setDummyCount(n);
+                    setDummyRows(generateDummyPeople(n, dummyGender, dummyCity));
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
+                >
+                  <option value={1}>1 Data</option>
+                  <option value={5}>5 Data</option>
+                  <option value={10}>10 Data</option>
+                  <option value={20}>20 Data</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Format Output
+                </label>
+                <div className="grid grid-cols-3 rounded-lg bg-slate-200/70 p-0.5 gap-0.5">
+                  {(['text', 'json', 'csv'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setDummyFormat(fmt)}
+                      className={`rounded-md py-1.5 text-[11px] font-semibold uppercase transition-colors whitespace-nowrap ${
+                        dummyFormat === fmt ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <pre className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-xs text-slate-800 max-h-80 overflow-y-auto select-all tabular-nums">
               {dummyFormattedText}
             </pre>
           </div>
 
-          {/* Indonesian Dummy Paragraphs */}
+          {/* Indonesian Transaction, Resi, VA & Format Data Generator (replaces Paragraf Contoh) */}
           <div className="card-elevated p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
-                  Paragraf Contoh Bahasa Indonesia (Pengganti Lorem Ipsum)
+                  Format Nomor, Resi, VA & Transaksi Simulasi
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Lebih natural untuk desain UI, presentasi mahasiswa, maupun tes tata letak artikel berbahasa Indonesia.
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Berguna untuk tes formulir checkout, mockup invoice, nomor resi ekspedisi, NPWP, dan plat nomor sesuai domisili pilihan.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={paraTopic}
-                  onChange={(e) => setParaTopic(e.target.value as 'umum' | 'umkm' | 'edukasi')}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
-                >
-                  <option value="umkm">Tema Bisnis & UMKM</option>
-                  <option value="umum">Tema Kerja & Umum</option>
-                  <option value="edukasi">Tema Kampus & Edukasi</option>
-                </select>
-                <select
-                  value={paraCount}
-                  onChange={(e) => setParaCount(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
-                >
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>
-                      {n} Paragraf
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(dummyParagraphText, 'dummy-para')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  {copiedKey === 'dummy-para' ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  {copiedKey === 'dummy-para' ? 'Tersalin!' : 'Salin Paragraf'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setDummyBizBundle(generateDummyBizBundle(dummyCity))}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Acak Format Baru
+              </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap select-all">
-              {dummyParagraphText}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {(
+                [
+                  { id: 'inv', label: 'Nomor Invoice Simulasi', value: dummyBizBundle.invoice },
+                  { id: 'jne', label: 'No. Resi JNE (Contoh)', value: dummyBizBundle.resiJne },
+                  { id: 'jnt', label: 'No. Resi J&T (Contoh)', value: dummyBizBundle.resiJnt },
+                  { id: 'sicepat', label: 'No. Resi SiCepat (Contoh)', value: dummyBizBundle.resiSicepat },
+                  { id: 'vabca', label: 'Virtual Account BCA (Contoh)', value: dummyBizBundle.vaBca },
+                  { id: 'vamandiri', label: 'Virtual Account Mandiri (Contoh)', value: dummyBizBundle.vaMandiri },
+                  { id: 'npwp', label: 'NPWP Simulasi (Fiktif)', value: dummyBizBundle.npwpSimulasi },
+                  { id: 'plat', label: 'Plat Nomor Wilayah', value: dummyBizBundle.platNomor },
+                  { id: 'order', label: 'Contoh Baris Order', value: dummyBizBundle.orderRingkas },
+                ] as const
+              ).map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500">{item.label}</p>
+                    <p className="mt-0.5 truncate font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                      {item.value}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(item.value, `biz-${item.id}`)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 shrink-0 whitespace-nowrap"
+                  >
+                    {copiedKey === `biz-${item.id}` ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-600" />
+                        <span>Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Salin</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         </div>
