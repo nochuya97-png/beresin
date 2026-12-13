@@ -29,7 +29,7 @@ interface ParsedQrisInfo {
   error: string | null;
   entries: TlvEntry[];
   merchantName: string;
-  merchantCity: string;
+  acquirerName: string;
   originalAmount: number | null;
   isInitiallyDynamic: boolean;
   crcValid: boolean;
@@ -79,6 +79,61 @@ function serializeTlv(tag: string, value: string): string {
   return `${tag}${String(byteLen).padStart(2, '0')}${value}`;
 }
 
+const ACQUIRER_MATCHERS: { pattern: RegExp; name: string }[] = [
+  { pattern: /GOPAY|GOJEK/i, name: 'GoPay' },
+  { pattern: /DANA/i, name: 'DANA' },
+  { pattern: /SHOPEE|SPAY|AIRPAY/i, name: 'ShopeePay' },
+  { pattern: /OVO/i, name: 'OVO' },
+  { pattern: /LINKAJA|FINNET|TELKOMSEL/i, name: 'LinkAja' },
+  { pattern: /BCA/i, name: 'BCA' },
+  { pattern: /MANDIRI/i, name: 'Bank Mandiri' },
+  { pattern: /BRI/i, name: 'BRI' },
+  { pattern: /BNI/i, name: 'BNI' },
+  { pattern: /CIMB/i, name: 'CIMB Niaga' },
+  { pattern: /NOBU/i, name: 'Nobu Bank' },
+  { pattern: /PERMATA/i, name: 'PermataBank' },
+  { pattern: /DANAMON/i, name: 'Bank Danamon' },
+  { pattern: /BSI|SYARIAHINDONESIA/i, name: 'BSI' },
+  { pattern: /JAGO|ARTOS/i, name: 'Bank Jago' },
+  { pattern: /SEABANK/i, name: 'SeaBank' },
+  { pattern: /DOKU/i, name: 'DOKU' },
+  { pattern: /MIDTRANS/i, name: 'Midtrans' },
+  { pattern: /XENDIT/i, name: 'Xendit' },
+  { pattern: /ALTO/i, name: 'ALTO QRIS' },
+  { pattern: /ARTAJASA/i, name: 'Artajasa' },
+  { pattern: /JALIN/i, name: 'Jalin' },
+  { pattern: /RINTIS/i, name: 'Rintis / PRIMA' },
+];
+
+function detectAcquirerName(entries: TlvEntry[]): string {
+  const merchantAccountTags = entries.filter((e) => {
+    const num = Number(e.tag);
+    return (num >= 26 && num <= 45) || num === 51;
+  });
+
+  // Prefer specific acquirer tags (26..45) before global tag 51
+  const sorted = [...merchantAccountTags].sort((a, b) => Number(a.tag) - Number(b.tag));
+  for (const tagEntry of sorted) {
+    const subEntries = parseEmvcoTlvList(tagEntry.value);
+    const domain = subEntries.find((s) => s.tag === '00')?.value || tagEntry.value;
+    for (const matcher of ACQUIRER_MATCHERS) {
+      if (matcher.pattern.test(domain)) {
+        return matcher.name;
+      }
+    }
+    if (domain && !/ID\.CO\.QRIS\.WWW/i.test(domain)) {
+      const cleaned = domain
+        .replace(/^COM\.|^ID\.CO\.|^ID\./i, '')
+        .replace(/\.WWW$/i, '')
+        .split('.')[0];
+      if (cleaned && cleaned.length >= 2) {
+        return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
+      }
+    }
+  }
+  return 'QRIS Nasional';
+}
+
 function analyzeQrisPayload(rawInput: string): ParsedQrisInfo {
   const raw = rawInput.trim();
   if (!raw) {
@@ -87,7 +142,7 @@ function analyzeQrisPayload(rawInput: string): ParsedQrisInfo {
       error: null,
       entries: [],
       merchantName: '',
-      merchantCity: '',
+      acquirerName: '',
       originalAmount: null,
       isInitiallyDynamic: false,
       crcValid: false,
@@ -101,7 +156,7 @@ function analyzeQrisPayload(rawInput: string): ParsedQrisInfo {
       error: 'Format string QRIS tidak dikenali (struktur EMVCo TLV tidak lengkap).',
       entries: [],
       merchantName: '',
-      merchantCity: '',
+      acquirerName: '',
       originalAmount: null,
       isInitiallyDynamic: false,
       crcValid: false,
@@ -115,7 +170,7 @@ function analyzeQrisPayload(rawInput: string): ParsedQrisInfo {
       error: 'QR ini bukan standar QRIS Indonesia (EMVCo 000201).',
       entries: [],
       merchantName: '',
-      merchantCity: '',
+      acquirerName: '',
       originalAmount: null,
       isInitiallyDynamic: false,
       crcValid: false,
@@ -135,7 +190,7 @@ function analyzeQrisPayload(rawInput: string): ParsedQrisInfo {
     error: null,
     entries,
     merchantName: map.get('59') || 'Merchant QRIS',
-    merchantCity: map.get('60') || 'Indonesia',
+    acquirerName: detectAcquirerName(entries),
     originalAmount: !Number.isNaN(amtVal) && amtVal > 0 ? amtVal : null,
     isInitiallyDynamic: map.get('01') === '12',
     crcValid,
@@ -187,10 +242,13 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
   const [feeMode, setFeeMode] = useState<'none' | 'fixed' | 'percent'>('none');
   const [feeValueInput, setFeeValueInput] = useState<string>('0.7');
   const [orderNote, setOrderNote] = useState<string>('');
+  const [showAcquirer, setShowAcquirer] = useState<boolean>(true);
+  const [customAcquirer, setCustomAcquirer] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   const parsedBase = useMemo(() => analyzeQrisPayload(rawStaticQris), [rawStaticQris]);
+  const displayAcquirer = customAcquirer.trim() || parsedBase.acquirerName;
 
   useEffect(() => {
     try {
@@ -317,7 +375,7 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
   const handleDownloadQrisCardPng = async () => {
     if (!dynamicQrisPayload || !parsedBase.valid) return;
     try {
-      const qrSize = 680;
+      const qrSize = 640;
       const qrCanvas = document.createElement('canvas');
       await QRCode.toCanvas(qrCanvas, dynamicQrisPayload, {
         width: qrSize,
@@ -326,9 +384,10 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
         color: { dark: '#0F172A', light: '#FFFFFF' },
       });
 
-      const w = 860;
+      const w = 820;
       const hasNote = Boolean(orderNote.trim());
-      const h = hasNote ? 1140 : 1090;
+      const hasAcq = showAcquirer && Boolean(displayAcquirer);
+      const h = 920 + (hasNote ? 42 : 0) + (hasAcq ? 38 : 0);
       const card = document.createElement('canvas');
       card.width = w;
       card.height = h;
@@ -340,73 +399,50 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
 
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.roundRect(32, 32, w - 64, h - 64, 28);
+      ctx.roundRect(28, 28, w - 56, h - 56, 28);
       ctx.fill();
       ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // Top dark merchant header
-      ctx.fillStyle = '#0F172A';
-      ctx.beginPath();
-      ctx.roundRect(32, 32, w - 64, 174, [28, 28, 0, 0]);
-      ctx.fill();
-
-      ctx.fillStyle = '#93C5FD';
-      ctx.font = '700 20px "DM Sans", sans-serif';
       ctx.textAlign = 'center';
+
+      // Direct Nominal Pembayaran at top (clean, minimalist)
+      ctx.fillStyle = '#64748B';
+      ctx.font = '600 22px "DM Sans", sans-serif';
+      ctx.fillText('Nominal Pembayaran', w / 2, 92);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = '800 52px "JetBrains Mono", monospace';
       ctx.fillText(
-        totalAmount > 0 ? 'QRIS PEMBAYARAN NOMINAL OTOMATIS' : 'QRIS MERCHANT',
+        totalAmount > 0 ? formatRupiah(totalAmount) : 'Input Manual',
         w / 2,
-        82
+        152
       );
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 34px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(parsedBase.merchantName.slice(0, 30), w / 2, 130);
+      // QR Code directly below
+      const qrTop = 186;
+      ctx.drawImage(qrCanvas, (w - qrSize) / 2, qrTop);
 
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = '500 22px "DM Sans", sans-serif';
-      ctx.fillText(parsedBase.merchantCity.slice(0, 36), w / 2, 170);
+      let yCursor = qrTop + qrSize + 28;
 
-      // Amount Display
-      if (totalAmount > 0) {
-        ctx.fillStyle = '#64748B';
-        ctx.font = '600 20px "DM Sans", sans-serif';
-        ctx.fillText('TOTAL TAGIHAN', w / 2, 248);
-
-        ctx.fillStyle = '#1D4ED8';
-        ctx.font = '800 46px "JetBrains Mono", monospace';
-        ctx.fillText(formatRupiah(totalAmount), w / 2, 300);
-      } else {
-        ctx.fillStyle = '#64748B';
-        ctx.font = '600 24px "DM Sans", sans-serif';
-        ctx.fillText('Nominal diinput manual di aplikasi bayar', w / 2, 278);
+      if (hasAcq) {
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Acquirer: ${displayAcquirer}`, w / 2, yCursor);
+        yCursor += 38;
       }
 
-      // QR image
-      ctx.drawImage(qrCanvas, (w - qrSize) / 2, 332);
-
-      let footerY = 332 + qrSize + 28;
       if (hasNote) {
         ctx.fillStyle = '#0F172A';
-        ctx.font = '600 23px "DM Sans", sans-serif';
-        ctx.fillText(orderNote.trim().slice(0, 48), w / 2, footerY);
-        footerY += 40;
+        ctx.font = '600 22px "DM Sans", sans-serif';
+        ctx.fillText(orderNote.trim().slice(0, 48), w / 2, yCursor);
       }
-
-      ctx.fillStyle = '#64748B';
-      ctx.font = '500 19px "DM Sans", sans-serif';
-      ctx.fillText(
-        'Scan menggunakan QRIS BCA, Mandiri, BRI, BNI, GoPay, OVO, DANA, atau ShopeePay',
-        w / 2,
-        footerY + 8
-      );
 
       const url = card.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `qris-${totalAmount > 0 ? totalAmount : 'statis'}.png`;
+      a.download = `qris-${totalAmount > 0 ? totalAmount : 'bayar'}.png`;
       a.click();
     } catch {
       setScanError('Gagal membuat kartu QRIS PNG.');
@@ -424,7 +460,7 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
       onRegisterPrimaryAction(null);
     }
     return () => onRegisterPrimaryAction(null);
-  }, [dynamicQrisPayload, totalAmount, orderNote, parsedBase.merchantName]);
+  }, [dynamicQrisPayload, totalAmount, orderNote, showAcquirer, displayAcquirer]);
 
   const copyText = async (val: string, key: string) => {
     if (!val) return;
@@ -541,9 +577,8 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
                   {parsedBase.merchantName}
                 </p>
                 <p className="text-xs text-slate-600">
-                  Kota: {parsedBase.merchantCity} ·{' '}
+                  Acquirer: {parsedBase.acquirerName} ·{' '}
                   {parsedBase.isInitiallyDynamic ? 'Sumber Dinamis' : 'Sumber Statis'}
-                  {!parsedBase.crcValid ? ' · CRC diperbarui otomatis' : ''}
                 </p>
               </div>
               <button
@@ -672,28 +707,55 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Keterangan Kartu Tagihan (Opsional)
-              </label>
-              <input
-                type="text"
-                value={orderNote}
-                onChange={(e) => setOrderNote(e.target.value)}
-                placeholder="Contoh: Order #104 · Meja 3"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
-              />
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Keterangan Kartu Tagihan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={orderNote}
+                  onChange={(e) => setOrderNote(e.target.value)}
+                  placeholder="Contoh: Order #104 · Meja 3"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showAcquirer}
+                    onChange={(e) => setShowAcquirer(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                  />
+                  <span>Tampilkan nama acquirer di kartu</span>
+                </label>
+                {showAcquirer && (
+                  <input
+                    type="text"
+                    value={customAcquirer}
+                    onChange={(e) => setCustomAcquirer(e.target.value)}
+                    placeholder={
+                      parsedBase.acquirerName
+                        ? `Otomatis: ${parsedBase.acquirerName}`
+                        : 'Contoh: GoPay / BCA / DANA'
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right: Live Dynamic QRIS Payment Card */}
+      {/* Right: Clean Minimalist QRIS Payment Card */}
       <div className="lg:col-span-5">
         <div className="card-elevated p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-base font-bold text-slate-900">
-              Kartu QRIS Tagihan
+              Kartu Pembayaran QRIS
             </h2>
             {dynamicQrisPayload && (
               <button
@@ -707,39 +769,35 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
             )}
           </div>
 
-          <div className="studio-dots rounded-2xl border border-slate-200 p-5 flex items-center justify-center min-h-[360px]">
+          <div className="studio-dots rounded-2xl border border-slate-200 p-5 flex items-center justify-center min-h-[340px]">
             {dynamicQrisPayload ? (
-              <div className="w-full max-w-[300px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm text-center">
-                <div className="bg-slate-900 px-4 py-3 text-white">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-300">
-                    {totalAmount > 0 ? 'QRIS Nominal Terkunci' : 'QRIS Merchant'}
+              <div className="w-full max-w-[300px] rounded-2xl border border-slate-200 bg-white px-5 py-6 shadow-sm text-center space-y-3">
+                <div>
+                  <p className="text-[11px] font-medium text-slate-500">Nominal Pembayaran</p>
+                  <p className="mt-0.5 font-mono text-2xl font-extrabold text-slate-900 tabular-nums">
+                    {totalAmount > 0 ? formatRupiah(totalAmount) : 'Input Manual'}
                   </p>
-                  <p className="mt-0.5 truncate text-sm font-bold">{parsedBase.merchantName}</p>
-                  <p className="truncate text-[11px] text-slate-300">{parsedBase.merchantCity}</p>
+                  {feeAmount > 0 && (
+                    <p className="mt-0.5 text-[10.5px] text-slate-500 tabular-nums">
+                      Pokok {formatRupiah(baseAmount)} + Biaya {formatRupiah(feeAmount)}
+                    </p>
+                  )}
                 </div>
 
-                <div className="px-4 py-4 space-y-3">
-                  <div>
-                    <p className="text-[11px] font-medium text-slate-500">Total Pembayaran</p>
-                    <p className="font-mono text-xl font-extrabold text-blue-700 tabular-nums">
-                      {totalAmount > 0 ? formatRupiah(totalAmount) : 'Input Manual'}
-                    </p>
-                    {feeAmount > 0 && (
-                      <p className="text-[10.5px] text-slate-500 tabular-nums">
-                        Pokok {formatRupiah(baseAmount)} + Biaya {formatRupiah(feeAmount)}
+                <canvas ref={previewCanvasRef} className="mx-auto block max-w-full h-auto" />
+
+                {(showAcquirer && displayAcquirer) || orderNote.trim() ? (
+                  <div className="space-y-1 pt-0.5">
+                    {showAcquirer && displayAcquirer && (
+                      <p className="text-xs font-semibold text-slate-700">
+                        Acquirer: {displayAcquirer}
                       </p>
                     )}
+                    {orderNote.trim() && (
+                      <p className="text-xs text-slate-600">{orderNote.trim()}</p>
+                    )}
                   </div>
-
-                  <canvas ref={previewCanvasRef} className="mx-auto block max-w-full h-auto" />
-
-                  {orderNote.trim() && (
-                    <p className="text-xs font-semibold text-slate-800">{orderNote.trim()}</p>
-                  )}
-                  <p className="text-[10.5px] text-slate-400 leading-snug">
-                    Bisa di-scan dari BCA, Mandiri, BRI, GoPay, OVO, DANA, & ShopeePay
-                  </p>
-                </div>
+                ) : null}
               </div>
             ) : (
               <div className="text-center max-w-xs space-y-2">
@@ -789,9 +847,7 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-                Mode Layar Kasir
-              </span>
+              <span className="text-xs font-medium text-slate-500">Nominal Pembayaran</span>
               <button
                 type="button"
                 onClick={() => setFullscreenOpen(false)}
@@ -801,18 +857,19 @@ export const QrisDynamicPanel: React.FC<QrisDynamicPanelProps> = ({
               </button>
             </div>
             <div>
-              <p className="text-base font-bold text-slate-900">{parsedBase.merchantName}</p>
-              <p className="font-mono text-2xl font-extrabold text-blue-700 tabular-nums mt-1">
-                {totalAmount > 0 ? formatRupiah(totalAmount) : 'Nominal Manual'}
+              <p className="font-mono text-3xl font-extrabold text-slate-900 tabular-nums">
+                {totalAmount > 0 ? formatRupiah(totalAmount) : 'Input Manual'}
               </p>
               {orderNote.trim() && (
                 <p className="mt-1 text-xs font-medium text-slate-600">{orderNote.trim()}</p>
               )}
             </div>
             <FullscreenQrisCanvas payload={dynamicQrisPayload} />
-            <p className="text-xs text-slate-500">
-              Arahkan kamera aplikasi pembayaran pembeli ke layar ini
-            </p>
+            {showAcquirer && displayAcquirer && (
+              <p className="text-xs font-semibold text-slate-700">
+                Acquirer: {displayAcquirer}
+              </p>
+            )}
           </div>
         </div>
       )}
